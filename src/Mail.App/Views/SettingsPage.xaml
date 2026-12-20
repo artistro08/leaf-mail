@@ -1,0 +1,548 @@
+<UserControl
+    x:Class="Mail.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Mail.App.Views"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls">
+
+    <UserControl.Resources>
+        <!-- A round color swatch of the account palette -->
+        <Style
+            x:Key="SwatchButtonStyle"
+            BasedOn="{StaticResource DefaultButtonStyle}"
+            TargetType="Button">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="14" />
+        </Style>
+
+        <!-- The child rows of an account line up with the header text, which starts after the 24 px avatar -->
+        <Style
+            x:Key="AccountItemRowStyle"
+            BasedOn="{StaticResource ExpanderItemRowStyle}"
+            TargetType="local:SettingRow">
+            <Setter Property="Padding" Value="56,12,16,12" />
+        </Style>
+    </UserControl.Resources>
+
+    <!-- The page fills the island. The column sits in a plain Grid, not straight in the scroller, so it stays centered. -->
+    <Grid>
+        <!-- Header Fills: the WinUI 2.8 expander header has no hover or pressed fill, so the code gives the header these
+             theme brushes, as the cards of Windows 11 Settings show. Hidden; only their brushes are used. -->
+        <Border
+            x:Name="HeaderHoverFill"
+            Background="{ThemeResource ControlFillColorSecondaryBrush}"
+            Visibility="Collapsed" />
+        <Border
+            x:Name="HeaderPressedFill"
+            Background="{ThemeResource ControlFillColorTertiaryBrush}"
+            Visibility="Collapsed" />
+
+        <ScrollViewer
+            x:Name="PageScroll"
+            AutomationProperties.AutomationId="Settings.Scroller"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <StackPanel x:Name="Column" Style="{StaticResource SettingsColumnStyle}">
+                    <TextBlock
+                        x:Name="PageTitle"
+                        AutomationProperties.AutomationId="Settings.Title"
+                        Style="{StaticResource SettingsTitleStyle}"
+                        Text="Settings" />
+
+                    <!-- Error -->
+                    <muxc:InfoBar
+                        x:Name="ErrorBar"
+                        Margin="0,0,0,12"
+                        AutomationProperties.AutomationId="SettingsError"
+                        Closed="OnErrorClosed"
+                        Severity="Error"
+                        Visibility="Collapsed" />
+
+                    <!-- Google Sign-in Wait: the browser shows the Google page -->
+                    <muxc:InfoBar
+                        x:Name="GoogleWaitBar"
+                        Margin="0,0,0,12"
+                        AutomationProperties.AutomationId="GoogleWaitBar"
+                        AutomationProperties.Name="Finish signing in in your browser."
+                        IsClosable="False"
+                        IsOpen="True"
+                        Message="Finish signing in in your browser."
+                        Severity="Informational"
+                        Visibility="Collapsed">
+                        <muxc:InfoBar.ActionButton>
+                            <Button
+                                AutomationProperties.AutomationId="GoogleWaitCancel"
+                                Click="OnGoogleCancelClick"
+                                Content="Cancel" />
+                        </muxc:InfoBar.ActionButton>
+                    </muxc:InfoBar>
+
+                    <!-- Switched to Google: shows once, after the switch -->
+                    <muxc:InfoBar
+                        x:Name="GoogleUpgradedBar"
+                        Margin="0,0,0,12"
+                        AutomationProperties.AutomationId="GoogleUpgradedBar"
+                        AutomationProperties.Name="This account now signs in with Google. Its app password was removed."
+                        CloseButtonClick="OnUpgradedClose"
+                        IsOpen="True"
+                        Message="This account now signs in with Google. Its app password was removed."
+                        Severity="Success"
+                        Visibility="Collapsed" />
+
+                    <!-- Accounts: one expander for each account, then Add account -->
+                    <TextBlock
+                        Margin="20,0,0,8"
+                        Style="{StaticResource SettingsGroupHeaderStyle}"
+                        Text="Accounts" />
+                    <ItemsControl x:Name="AccountCards" IsTabStop="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="4" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:AccountCard">
+                                <muxc:Expander
+                                    AutomationProperties.AutomationId="{x:Bind ExpanderId}"
+                                    AutomationProperties.Name="{x:Bind ExpanderName}"
+                                    IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                                    Loaded="OnSettingExpanderLoaded"
+                                    Style="{StaticResource SettingExpanderStyle}">
+                                    <muxc:Expander.Header>
+                                        <local:SettingRow
+                                            Description="{x:Bind Summary}"
+                                            DescriptionId="{x:Bind SummaryId}"
+                                            Header="{x:Bind Email}"
+                                            HeaderId="{x:Bind EmailId}"
+                                            IsError="{x:Bind IsBroken}"
+                                            Picture="{x:Bind Avatar, Mode=OneWay}"
+                                            Style="{StaticResource ExpanderHeaderRowStyle}" />
+                                    </muxc:Expander.Header>
+                                    <StackPanel>
+                                        <!-- Signature Scope: a Google account from before v4 must grant one more
+                                             permission. Its mail keeps working. -->
+                                        <muxc:InfoBar
+                                            Margin="16,12,16,4"
+                                            AutomationProperties.AutomationId="{x:Bind SignatureScopeBarId}"
+                                            AutomationProperties.Name="Leaf Mail needs one more permission from Google to get your Gmail signatures."
+                                            IsClosable="False"
+                                            IsOpen="{x:Bind NeedsSignatureScope}"
+                                            Message="Leaf Mail needs one more permission from Google to get your Gmail signatures."
+                                            Severity="Informational"
+                                            Visibility="{x:Bind NeedsSignatureScope}">
+                                            <muxc:InfoBar.ActionButton>
+                                                <Button
+                                                    AutomationProperties.AutomationId="{x:Bind SignatureReconnectId}"
+                                                    AutomationProperties.Name="{x:Bind ReconnectName}"
+                                                    Click="OnGoogleSignInClick"
+                                                    Content="Reconnect"
+                                                    IsEnabled="{x:Bind Configured}"
+                                                    Tag="{x:Bind Self}" />
+                                            </muxc:InfoBar.ActionButton>
+                                        </muxc:InfoBar>
+
+                                        <!-- Color: the ring of the account in the list and the sidebar -->
+                                        <local:SettingRow
+                                            BorderThickness="0"
+                                            Header="Color"
+                                            Style="{StaticResource AccountItemRowStyle}"
+                                            Visibility="{x:Bind IsHealthy}">
+                                            <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Swatches}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="local:ColorSwatch">
+                                                        <Button
+                                                            AutomationProperties.AutomationId="{x:Bind Id}"
+                                                            AutomationProperties.ItemStatus="{x:Bind Status, Mode=OneWay}"
+                                                            AutomationProperties.Name="{x:Bind Name}"
+                                                            Click="OnColorClick"
+                                                            Style="{StaticResource SwatchButtonStyle}"
+                                                            ToolTipService.ToolTip="{x:Bind Name}">
+                                                            <Grid>
+                                                                <Ellipse
+                                                                    Width="20"
+                                                                    Height="20"
+                                                                    Fill="{x:Bind Brush}" />
+                                                                <FontIcon
+                                                                    FontSize="10"
+                                                                    Foreground="White"
+                                                                    Glyph="&#xE73E;"
+                                                                    Visibility="{x:Bind Selected, Mode=OneWay}" />
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </local:SettingRow>
+
+                                        <!-- Signature: Gmail signatures of a Google account, with Refresh -->
+                                        <local:SettingRow
+                                            Description="From your Gmail settings. Change it in Gmail, then refresh."
+                                            Header="Signature"
+                                            Style="{StaticResource AccountItemRowStyle}"
+                                            Visibility="{x:Bind ShowsGmailSignature}">
+                                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                                <TextBlock
+                                                    MaxWidth="280"
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.AutomationId="{x:Bind SignatureId}"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    MaxLines="2"
+                                                    Text="{x:Bind SignaturePreview}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    TextWrapping="Wrap" />
+                                                <Button
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.AutomationId="{x:Bind SignatureRefreshId}"
+                                                    Click="OnSignatureRefreshClick"
+                                                    Content="Refresh"
+                                                    Tag="{x:Bind Self}" />
+                                            </StackPanel>
+                                        </local:SettingRow>
+
+                                        <!-- Signature: the plain-text signature of an app-password account, saved when the
+                                             box loses the focus -->
+                                        <local:SettingRow
+                                            Description="Added to new mail and replies from this account."
+                                            Header="Signature"
+                                            Style="{StaticResource AccountItemRowStyle}"
+                                            Visibility="{x:Bind ShowsLocalSignature}">
+                                            <TextBox
+                                                Width="280"
+                                                MinHeight="64"
+                                                AcceptsReturn="True"
+                                                AutomationProperties.AutomationId="{x:Bind SignatureBoxId}"
+                                                AutomationProperties.Name="Signature"
+                                                LostFocus="OnSignatureBoxLostFocus"
+                                                Tag="{x:Bind Self}"
+                                                Text="{x:Bind SignatureText}"
+                                                TextWrapping="Wrap" />
+                                        </local:SettingRow>
+
+                                        <!-- Google Sign-in: an app-password account switches, and a Google account that
+                                             lost its sign-in reconnects -->
+                                        <local:SettingRow
+                                            Description="{x:Bind GoogleDescription}"
+                                            Header="Google sign-in"
+                                            Style="{StaticResource AccountItemRowStyle}"
+                                            Visibility="{x:Bind ShowsGoogleRow}">
+                                            <Grid>
+                                                <Button
+                                                    AutomationProperties.AutomationId="{x:Bind GoogleId}"
+                                                    AutomationProperties.Name="{x:Bind GoogleName}"
+                                                    Click="OnGoogleSignInClick"
+                                                    Content="Sign in with Google"
+                                                    IsEnabled="{x:Bind Configured}"
+                                                    Tag="{x:Bind Self}"
+                                                    Visibility="{x:Bind CanUpgrade}" />
+                                                <Button
+                                                    AutomationProperties.AutomationId="{x:Bind ReconnectId}"
+                                                    AutomationProperties.Name="{x:Bind ReconnectName}"
+                                                    Click="OnGoogleSignInClick"
+                                                    Content="Reconnect"
+                                                    IsEnabled="{x:Bind Configured}"
+                                                    Style="{StaticResource AccentButtonStyle}"
+                                                    Tag="{x:Bind Self}"
+                                                    Visibility="{x:Bind NeedsReconnect}" />
+                                            </Grid>
+                                        </local:SettingRow>
+
+                                        <!-- Sign Out (Remove for an account that did not open). The ring shows while the
+                                             core signs out. -->
+                                        <local:SettingRow
+                                            BorderThickness="{x:Bind SignOutBorder}"
+                                            Header="{x:Bind ButtonText}"
+                                            Style="{StaticResource AccountItemRowStyle}">
+                                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                                <muxc:ProgressRing
+                                                    Width="16"
+                                                    Height="16"
+                                                    MinWidth="16"
+                                                    MinHeight="16"
+                                                    IsActive="False"
+                                                    Visibility="Collapsed" />
+                                                <Button
+                                                    AutomationProperties.AutomationId="{x:Bind ButtonId}"
+                                                    Click="OnSignOutClick"
+                                                    Content="{x:Bind ButtonText}" />
+                                            </StackPanel>
+                                        </local:SettingRow>
+                                    </StackPanel>
+                                </muxc:Expander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <local:SettingRow Glyph="&#xE8FA;" Header="Add account">
+                        <Button
+                            x:Name="AddAccountButton"
+                            AutomationProperties.AutomationId="AddAccountButton"
+                            AutomationProperties.Name="Add account"
+                            Click="OnAddAccountClick">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontSize="12" Glyph="&#xE710;" />
+                                <TextBlock Text="Add account" />
+                            </StackPanel>
+                        </Button>
+                    </local:SettingRow>
+
+                    <!-- Google Sign-in: one client for the app -->
+                    <TextBlock
+                        x:Name="GoogleHeader"
+                        Style="{StaticResource SettingsGroupHeaderStyle}"
+                        Text="Google sign-in" />
+                    <muxc:Expander
+                        x:Name="GoogleExpander"
+                        AutomationProperties.AutomationId="GoogleSignInExpander"
+                        AutomationProperties.Name="Google sign-in"
+                        Loaded="OnSettingExpanderLoaded"
+                        Style="{StaticResource SettingExpanderStyle}">
+                        <muxc:Expander.Header>
+                            <local:SettingRow
+                                Description="Your own Google Cloud client, used to sign in with Google."
+                                Glyph="&#xE72E;"
+                                Header="Google sign-in"
+                                Style="{StaticResource ExpanderHeaderRowStyle}" />
+                        </muxc:Expander.Header>
+                        <local:GoogleClientForm
+                            x:Name="GoogleForm"
+                            MaxWidth="480"
+                            Margin="48,12,16,16"
+                            HorizontalAlignment="Left" />
+                    </muxc:Expander>
+
+                    <TextBlock Style="{StaticResource SettingsGroupHeaderStyle}" Text="Mail" />
+                    <local:SettingRow
+                        Description="Split shows the list and the open email side by side. List opens each email on its own page."
+                        Glyph="&#xE8FD;"
+                        Header="Mail view">
+                        <ComboBox
+                            x:Name="ViewModeBox"
+                            Width="240"
+                            AutomationProperties.AutomationId="Settings.ViewMode"
+                            AutomationProperties.Name="Mail view"
+                            IsEnabled="False"
+                            SelectionChanged="OnViewModeChanged">
+                            <x:String>Split</x:String>
+                            <x:String>List</x:String>
+                        </ComboBox>
+                    </local:SettingRow>
+                    <local:SettingRow
+                        Description="Shows emails with dark colors when Leaf Mail uses the dark theme. Images keep their colors."
+                        Glyph="&#xE708;"
+                        Header="Dark mode for emails">
+                        <ToggleSwitch
+                            x:Name="DarkMail"
+                            AutomationProperties.AutomationId="Settings.DarkMail"
+                            AutomationProperties.Name="Dark mode for emails"
+                            IsEnabled="False"
+                            Style="{StaticResource CardToggleSwitchStyle}"
+                            Toggled="OnSwitchToggled" />
+                    </local:SettingRow>
+                    <local:SettingRow
+                        Description="Shows older emails in a conversation as one line each. Click one to open it."
+                        DescriptionId="MinimizeOldEmails.Description"
+                        Glyph="&#xE8C4;"
+                        Header="Minimize old emails in thread view"
+                        HeaderId="MinimizeOldEmails.Header">
+                        <ToggleSwitch
+                            x:Name="MinimizeOldEmails"
+                            AutomationProperties.AutomationId="MinimizeOldEmails"
+                            AutomationProperties.Name="Minimize old emails in thread view"
+                            IsEnabled="False"
+                            Style="{StaticResource CardToggleSwitchStyle}"
+                            Toggled="OnSwitchToggled" />
+                    </local:SettingRow>
+                    <local:SettingRow
+                        Description="Mail from people who are new to you waits in New Senders until you accept it."
+                        Glyph="&#xE8F8;"
+                        Header="Gatekeeper">
+                        <ToggleSwitch
+                            x:Name="GatekeeperToggle"
+                            AutomationProperties.AutomationId="GatekeeperToggle"
+                            AutomationProperties.Name="Gatekeeper"
+                            Style="{StaticResource CardToggleSwitchStyle}"
+                            Toggled="OnGatekeeperToggled" />
+                    </local:SettingRow>
+
+                    <!-- Blocked Senders: hidden while no account has one -->
+                    <muxc:Expander
+                        x:Name="BlockedExpander"
+                        AutomationProperties.AutomationId="BlockedSendersExpander"
+                        AutomationProperties.Name="Blocked senders"
+                        Loaded="OnSettingExpanderLoaded"
+                        Style="{StaticResource SettingExpanderStyle}"
+                        Visibility="Collapsed">
+                        <muxc:Expander.Header>
+                            <local:SettingRow
+                                Glyph="&#xE733;"
+                                Header="Blocked senders"
+                                Style="{StaticResource ExpanderHeaderRowStyle}" />
+                        </muxc:Expander.Header>
+                        <ItemsControl x:Name="BlockedGroups">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:BlockedGroup">
+                                    <StackPanel>
+                                        <!-- Account: only when more than one account has blocked senders -->
+                                        <TextBlock
+                                            Margin="16,12,16,0"
+                                            AutomationProperties.AutomationId="{x:Bind HeaderId}"
+                                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                                            Text="{x:Bind Email}"
+                                            Visibility="{x:Bind HeaderVisibility}" />
+                                        <ItemsControl ItemsSource="{x:Bind Senders}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="local:BlockedSender">
+                                                    <local:SettingRow
+                                                        Description="{x:Bind Address}"
+                                                        Header="{x:Bind Name}"
+                                                        HeaderId="{x:Bind RowId}"
+                                                        Picture="{x:Bind Avatar}"
+                                                        Style="{StaticResource ExpanderItemRowStyle}">
+                                                        <Button
+                                                            AutomationProperties.AutomationId="{x:Bind UnblockId}"
+                                                            AutomationProperties.Name="Unblock"
+                                                            Click="OnUnblockClick"
+                                                            Content="Unblock"
+                                                            Tag="{x:Bind}" />
+                                                    </local:SettingRow>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </muxc:Expander>
+                    <!-- /Blocked Senders -->
+                    <local:SettingRow
+                        Description="When a new email has a sign-in or verification code, it's copied so you can paste it right away. It's kept out of clipboard history."
+                        Glyph="&#xE8C8;"
+                        Header="Copy codes automatically">
+                        <ToggleSwitch
+                            x:Name="CopyCodes"
+                            AutomationProperties.AutomationId="Settings.CopyCodes"
+                            AutomationProperties.Name="Copy codes automatically"
+                            IsEnabled="False"
+                            Style="{StaticResource CardToggleSwitchStyle}"
+                            Toggled="OnSwitchToggled" />
+                    </local:SettingRow>
+
+                    <TextBlock
+                        AutomationProperties.AutomationId="SettingsGroup_Composer"
+                        Style="{StaticResource SettingsGroupHeaderStyle}"
+                        Text="Composer" />
+                    <local:SettingRow
+                        Description="New emails come from this account. Replies come from the account that got the email."
+                        DescriptionId="DefaultFrom.Description"
+                        Glyph="&#xE910;"
+                        Header="Send emails by default from"
+                        HeaderId="DefaultFrom.Header">
+                        <ComboBox
+                            x:Name="DefaultFrom"
+                            Width="240"
+                            AutomationProperties.AutomationId="DefaultFrom"
+                            AutomationProperties.Name="Send emails by default from"
+                            IsEnabled="False"
+                            SelectionChanged="OnDefaultFromChanged" />
+                    </local:SettingRow>
+                    <local:SettingRow
+                        Description="Allows you to adjust the time to cancel emails before they’re sent."
+                        Glyph="&#xE7A7;"
+                        Header="Undo Send Timer">
+                        <ComboBox
+                            x:Name="UndoSendTimer"
+                            Width="240"
+                            AutomationProperties.AutomationId="UndoSendTimer"
+                            AutomationProperties.Name="Undo Send Timer"
+                            IsEnabled="False"
+                            SelectionChanged="OnUndoSendTimerChanged">
+                            <x:String>5 seconds</x:String>
+                            <x:String>10 seconds</x:String>
+                            <x:String>15 seconds</x:String>
+                            <x:String>30 seconds</x:String>
+                            <x:String>60 seconds</x:String>
+                        </ComboBox>
+                    </local:SettingRow>
+
+                    <!-- Notifications and Background -->
+                    <TextBlock Style="{StaticResource SettingsGroupHeaderStyle}" Text="Notifications and background" />
+                    <local:SettingRow
+                        Description="Shows a notification for new mail in the Smart Inbox."
+                        Glyph="&#xEA8F;"
+                        Header="Notifications">
+                        <ToggleSwitch
+                            x:Name="NotificationsEnabled"
+                            AutomationProperties.AutomationId="NotificationsEnabled"
+                            AutomationProperties.Name="Notifications"
+                            IsEnabled="False"
+                            Style="{StaticResource CardToggleSwitchStyle}"
+                            Toggled="OnSwitchToggled" />
+                    </local:SettingRow>
+                    <local:SettingRow
+                        Description="Closing the window keeps Leaf Mail running, so it keeps syncing and notifying you."
+                        Glyph="&#xE9F5;"
+                        Header="Run in the background">
+                        <ToggleSwitch
+                            x:Name="RunInBackground"
+                            AutomationProperties.AutomationId="RunInBackground"
+                            AutomationProperties.Name="Run in the background"
+                            IsEnabled="False"
+                            Style="{StaticResource CardToggleSwitchStyle}"
+                            Toggled="OnSwitchToggled" />
+                    </local:SettingRow>
+                    <local:SettingRow
+                        Description="Leaf Mail starts in the background when you sign in to Windows."
+                        Glyph="&#xE7E8;"
+                        Header="Start with Windows">
+                        <ToggleSwitch
+                            x:Name="StartWithWindows"
+                            AutomationProperties.AutomationId="StartWithWindows"
+                            AutomationProperties.Name="Start with Windows"
+                            IsEnabled="False"
+                            Style="{StaticResource CardToggleSwitchStyle}"
+                            Toggled="OnSwitchToggled" />
+                    </local:SettingRow>
+                    <local:SettingRow
+                        Description="Shows Leaf Mail in the notification area. Without it, open Leaf Mail again to show the window."
+                        Glyph="&#xE7C4;"
+                        Header="Show tray icon">
+                        <ToggleSwitch
+                            x:Name="ShowTrayIcon"
+                            AutomationProperties.AutomationId="ShowTrayIcon"
+                            AutomationProperties.Name="Show tray icon"
+                            IsEnabled="False"
+                            Style="{StaticResource CardToggleSwitchStyle}"
+                            Toggled="OnSwitchToggled" />
+                    </local:SettingRow>
+
+                    <TextBlock Style="{StaticResource SettingsGroupHeaderStyle}" Text="About" />
+                    <local:SettingRow
+                        x:Name="AboutRow"
+                        DescriptionId="AppVersion"
+                        Glyph="&#xE946;"
+                        Header="Leaf Mail" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- Scroll Edge: a 1 px line along the top edge while the page is scrolled past its top. It lies over the
+             content, so the content does not move. An Island, so UI Automation sees it. -->
+        <local:Island
+            x:Name="ScrollEdge"
+            Height="1"
+            VerticalAlignment="Top"
+            AutomationProperties.AutomationId="ScrollEdge.Settings"
+            Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+            IsHitTestVisible="False"
+            Visibility="Collapsed" />
+    </Grid>
+</UserControl>

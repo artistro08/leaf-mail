@@ -1,0 +1,9 @@
+From: Ann Reply <ann@example.org>
+To: me@example.com
+Subject: Re: Plans
+Date: Wed, 16 Dec 2026 10:00:00 +0000
+Message-ID: <quote_apple@example.org>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<div>New reply text.</div><div><br><blockquote type="cite"><div>On Dec 14, 2026, at 9:00 AM, Bo wrote:</div><div>Old message text.</div></blockquote></div>

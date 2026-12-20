@@ -1,0 +1,25 @@
+From: Ana Ruiz <ana@example.org>
+To: me@example.com
+Subject: Re: Lunch plans
+Date: Thu, 17 Dec 2026 10:00:00 +0000
+Message-ID: <reaction1@example.org>
+In-Reply-To: <parent@example.com>
+References: <parent@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b"
+
+--b
+Content-Type: text/plain; charset=utf-8
+
+👍
+
+Ana Ruiz reacted via Gmail
+--b
+Content-Type: text/vnd.google.email-reaction+json; charset=utf-8
+
+{"version":1,"emoji":"👍"}
+--b
+Content-Type: text/html; charset=utf-8
+
+<p>👍</p><p>Ana Ruiz reacted via Gmail</p>
+--b--

@@ -1,0 +1,106 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Mail.App</RootNamespace>
+    <AssemblyName>LeafMail</AssemblyName>
+    <Product>Leaf Mail</Product>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- System XAML (Windows.UI.Xaml) with WinUI 2.8 controls in XAML Islands, for UWP-style synced resizing.
+         UseUwp brings the projections and the system XAML compiler (Visual Studio's "WinUI application development"
+         workload with "Universal Windows Platform tools") -->
+    <UseUwp>true</UseUwp>
+    <!-- The MSIX tooling builds resources.pri, which system XAML needs. The project itself builds no package -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- No package: a plain exe that uses the installed Windows App SDK runtime (the bootstrapper starts it) -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <!-- The same exe also runs from the MSIX package (scripts/Build-Msix.ps1), whose manifest brings the runtime: the
+         bootstrapper then does nothing -->
+    <WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>true</WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>
+    <WindowsAppSDKBootstrapAutoInitializeOptions_OnNoMatch_ShowUI>true</WindowsAppSDKBootstrapAutoInitializeOptions_OnNoMatch_ShowUI>
+    <!-- System XAML in an unpackaged exe reads its compiled pages from resources.pri beside it, by that name only -->
+    <ProjectPriFileName>resources.pri</ProjectPriFileName>
+    <SelfContained>true</SelfContained>
+    <PublishAot>true</PublishAot>
+    <!-- Native AOT favors smaller code: fewer pages of the exe in memory. The hot paths (layout, drawing) run in the
+         Rust core, so the app code loses no speed that shows -->
+    <OptimizationPreference>Size</OptimizationPreference>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- LibraryImport and the window procedures use unsafe code -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Exe icon, drawn by scripts/Make-Icons.ps1 -->
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <!-- Debug: the test hooks compiled in -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>$(DefineConstants);EnableTestHooks</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Release guard: the test hooks must never ship -->
+  <Target Name="GuardTestHooks" BeforeTargets="CoreCompile" Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="$(DefineConstants.Contains('EnableTestHooks'))" Text="EnableTestHooks must not be defined in a Release build." />
+  </Target>
+
+  <ItemGroup>
+    <Content Include="Assets\*.ico;Assets\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The Google sign-in help in Settings opens this file -->
+    <None Include="..\..\README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <!-- Windows App SDK without WinUI 3: single instance and dynamic dependencies. Base, InteractiveExperiences and
+       Runtime only because Foundation depends on them (pinned to the central versions) -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" />
+  </ItemGroup>
+
+  <!-- The MSIX Tools The UWP Targets Add: The Version Windows App SDK Base Needs, So Restore Doesn't See A Downgrade -->
+  <PropertyGroup>
+    <MicrosoftWindowsSDKBuildToolsMSIXPackageVersion>1.7.251221100</MicrosoftWindowsSDKBuildToolsMSIXPackageVersion>
+  </PropertyGroup>
+
+  <!-- No WebView2 In The Publish Output: the Windows App SDK packages bring its files, but Mail never loads them -->
+  <Target Name="RemoveWebView2FromPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Core' or '%(Filename)' == 'WebView2Loader'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- WinUI 2.8 Controls; the runtime comes from the Microsoft.UI.Xaml.2.8 framework package (a dynamic dependency,
+       see XamlHost) -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.UI.Xaml" />
+  </ItemGroup>
+
+  <!-- Rust Core: Debug builds the debug profile with the test fixtures (the seed flag), Release the release profile without
+       them. The DLL ships beside LeafMail.exe -->
+  <PropertyGroup>
+    <CoreManifest>$(MSBuildThisFileDirectory)..\..\core\Cargo.toml</CoreManifest>
+    <CoreProfile Condition="'$(Configuration)' == 'Release'">release</CoreProfile>
+    <CoreProfile Condition="'$(Configuration)' != 'Release'">debug</CoreProfile>
+    <CoreCargoArgs Condition="'$(Configuration)' == 'Release'">--release</CoreCargoArgs>
+    <CoreCargoArgs Condition="'$(Configuration)' != 'Release'">--features test-fixtures</CoreCargoArgs>
+  </PropertyGroup>
+
+  <Target Name="BuildCore" BeforeTargets="AssignTargetPaths">
+    <!-- Cargo reads core\.cargo\config.toml from the working folder, not from the manifest path -->
+    <Exec Command="cargo build --manifest-path &quot;$(CoreManifest)&quot; $(CoreCargoArgs)" WorkingDirectory="$(MSBuildThisFileDirectory)..\..\core" />
+    <ItemGroup>
+      <Content Include="$(MSBuildThisFileDirectory)..\..\core\target\$(CoreProfile)\mail_core.dll" Link="mail_core.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The notices of litehtml (BSD-3-Clause) and gumbo (Apache-2.0) ship with the app, as both licenses ask -->
+  <ItemGroup>
+    <Content Include="..\..\NOTICE" Link="Licenses\NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\core\vendor\litehtml-next\LICENSE" Link="Licenses\litehtml-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\core\vendor\litehtml-next\src\gumbo\LICENSE" Link="Licenses\gumbo-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

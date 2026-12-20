@@ -1,0 +1,15 @@
+From: org@example.com
+Subject: Meeting
+Content-Type: multipart/alternative; boundary="inv"
+
+--inv
+Content-Type: text/plain; charset=utf-8
+
+You are invited.
+--inv
+Content-Type: text/calendar; method=REQUEST; charset=utf-8
+
+BEGIN:VCALENDAR
+METHOD:REQUEST
+END:VCALENDAR
+--inv--

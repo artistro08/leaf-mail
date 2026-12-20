@@ -1,0 +1,10 @@
+From: "Ann Example" <Ann@Example.COM>
+To: Bob <bob@example.com>, carol@example.com
+Cc: Dave <dave@example.com>
+Subject: Lunch
+Date: Tue, 10 Dec 2024 10:00:00 +0000
+Message-ID: <m1@example.com>
+References: <r1@example.com> <r2@example.com>
+Content-Type: text/plain; charset=utf-8
+
+See you at noon.

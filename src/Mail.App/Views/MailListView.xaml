@@ -1,0 +1,1607 @@
+<UserControl
+    x:Class="Mail.App.Views.MailListView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Mail.App.Views"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <!-- Lightweight styling of the native rows: round row highlights, and an accent tint for the selected
+                 row, as the spec asks. The block tints and their hover tints, and the count badge that must read on
+                 a light island. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush
+                        x:Key="ListViewItemBackgroundSelected"
+                        Opacity="0.24"
+                        Color="{ThemeResource SystemAccentColor}" />
+                    <SolidColorBrush
+                        x:Key="ListViewItemBackgroundSelectedPointerOver"
+                        Opacity="0.32"
+                        Color="{ThemeResource SystemAccentColor}" />
+                    <SolidColorBrush
+                        x:Key="ListViewItemBackgroundSelectedPressed"
+                        Opacity="0.20"
+                        Color="{ThemeResource SystemAccentColor}" />
+                    <StaticResource x:Key="PinnedRowBrush" ResourceKey="SystemFillColorAttentionBackgroundBrush" />
+                    <SolidColorBrush
+                        x:Key="PinnedRowHoverBrush"
+                        Opacity="0.16"
+                        Color="{ThemeResource SystemAccentColor}" />
+                    <SolidColorBrush
+                        x:Key="PriorityRowHoverBrush"
+                        Opacity="0.22"
+                        Color="{ThemeResource SystemFillColorCaution}" />
+                    <StaticResource x:Key="RowBadgeBrush" ResourceKey="ControlFillColorSecondaryBrush" />
+                    <Style x:Key="RowPrimaryTextStyle" TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Style>
+                    <Style x:Key="RowSecondaryTextStyle" TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Style>
+                    <Style
+                        x:Key="RowTimeTextStyle"
+                        BasedOn="{StaticResource CaptionTextBlockStyle}"
+                        TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </Style>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush
+                        x:Key="ListViewItemBackgroundSelected"
+                        Opacity="0.16"
+                        Color="{ThemeResource SystemAccentColor}" />
+                    <SolidColorBrush
+                        x:Key="ListViewItemBackgroundSelectedPointerOver"
+                        Opacity="0.22"
+                        Color="{ThemeResource SystemAccentColor}" />
+                    <SolidColorBrush
+                        x:Key="ListViewItemBackgroundSelectedPressed"
+                        Opacity="0.12"
+                        Color="{ThemeResource SystemAccentColor}" />
+                    <!-- The attention fill is near white on the light island, so Pinned takes a low accent tint -->
+                    <SolidColorBrush
+                        x:Key="PinnedRowBrush"
+                        Opacity="0.08"
+                        Color="{ThemeResource SystemAccentColor}" />
+                    <SolidColorBrush
+                        x:Key="PinnedRowHoverBrush"
+                        Opacity="0.14"
+                        Color="{ThemeResource SystemAccentColor}" />
+                    <SolidColorBrush
+                        x:Key="PriorityRowHoverBrush"
+                        Opacity="0.18"
+                        Color="{ThemeResource SystemFillColorCaution}" />
+                    <StaticResource x:Key="RowBadgeBrush" ResourceKey="ControlStrongStrokeColorDisabledBrush" />
+                    <Style x:Key="RowPrimaryTextStyle" TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Style>
+                    <Style x:Key="RowSecondaryTextStyle" TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Style>
+                    <Style
+                        x:Key="RowTimeTextStyle"
+                        BasedOn="{StaticResource CaptionTextBlockStyle}"
+                        TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </Style>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <StaticResource x:Key="PinnedRowBrush" ResourceKey="SystemColorWindowColorBrush" />
+                    <StaticResource x:Key="PinnedRowHoverBrush" ResourceKey="SystemColorHighlightColorBrush" />
+                    <StaticResource x:Key="PriorityRowHoverBrush" ResourceKey="SystemColorHighlightColorBrush" />
+                    <StaticResource x:Key="RowBadgeBrush" ResourceKey="SystemColorWindowColorBrush" />
+                    <!-- High contrast: no color, so the row text takes the hover and selection colors of the item -->
+                    <Style x:Key="RowPrimaryTextStyle" TargetType="TextBlock" />
+                    <Style x:Key="RowSecondaryTextStyle" TargetType="TextBlock" />
+                    <Style
+                        x:Key="RowTimeTextStyle"
+                        BasedOn="{StaticResource CaptionTextBlockStyle}"
+                        TargetType="TextBlock" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <CornerRadius x:Key="ListViewItemCornerRadius">8</CornerRadius>
+            <!-- Rows show no selection pill at the left: the accent tint marks the selected row -->
+            <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+
+            <!-- "Mark all as done" of a header: a quiet text button at the right end, shown on hover and on keyboard
+                 focus. See ShowHeaderSweep. -->
+            <Style
+                x:Key="HeaderSweepButtonStyle"
+                BasedOn="{StaticResource DefaultButtonStyle}"
+                TargetType="Button">
+                <Setter Property="Height" Value="28" />
+                <!-- The button is taller than the date label, so it takes no height of its own -->
+                <Setter Property="Margin" Value="0,-4" />
+                <Setter Property="Padding" Value="8,0" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="Opacity" Value="0" />
+                <Setter Property="ContentTemplate">
+                    <Setter.Value>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Glyph="&#xE930;" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="Mark all as done" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A 28 px quiet icon button for the quick actions of a row -->
+            <Style
+                x:Key="RowActionButtonStyle"
+                BasedOn="{StaticResource DefaultButtonStyle}"
+                TargetType="Button">
+                <Setter Property="Width" Value="28" />
+                <Setter Property="Height" Value="28" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+
+            <!-- A 24 px quick action button, for the first line of a split view row -->
+            <Style
+                x:Key="RowActionSmallButtonStyle"
+                BasedOn="{StaticResource RowActionButtonStyle}"
+                TargetType="Button">
+                <Setter Property="Width" Value="24" />
+                <Setter Property="Height" Value="24" />
+                <Setter Property="FontSize" Value="12" />
+            </Style>
+
+            <!-- A quiet text button, such as "New senders N" -->
+            <Style
+                x:Key="SubtleButtonStyle"
+                BasedOn="{StaticResource DefaultButtonStyle}"
+                TargetType="Button">
+                <Setter Property="Padding" Value="8,4" />
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+
+            <!-- The pill buttons of a new-sender card -->
+            <Style
+                x:Key="PillButtonStyle"
+                BasedOn="{StaticResource DefaultButtonStyle}"
+                TargetType="Button">
+                <Setter Property="Height" Value="32" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="CornerRadius" Value="16" />
+            </Style>
+            <Style
+                x:Key="AccentPillButtonStyle"
+                BasedOn="{StaticResource AccentButtonStyle}"
+                TargetType="Button">
+                <Setter Property="Height" Value="32" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="CornerRadius" Value="16" />
+            </Style>
+
+            <!-- Item containers: a flat row, and a row of the Pinned or Priority block. The last item of a block closes
+                 it with round corners. The padding puts the content 20 from the right edge of the row, as the avatar is 20
+                 from its left edge (8, the dot and 4), so both sides match. BorderBrush carries the hover fill, which ApplyChrome gives to the presenter:
+                 the border itself has no thickness. -->
+            <Style
+                x:Key="PlainItemStyle"
+                BasedOn="{StaticResource DefaultListViewItemStyle}"
+                TargetType="ListViewItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="8,0,20,0" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ListViewItemBackgroundPointerOver}" />
+            </Style>
+            <!-- Block Item Template: the block tint with the block corners (square joins, a rounded block end), then
+                 the hover and selection fills inset with their own 8 px corners, as the stock presenter draws them on a
+                 plain row. No ListViewItemPresenter: nested in a template it fails to parse (0x800F1000),
+                 and at the root it draws the tint and the fills with one corner radius. -->
+            <ControlTemplate x:Key="BlockItemTemplate" TargetType="ListViewItem">
+                <Grid Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal" />
+                            <VisualState x:Name="PointerOver">
+                                <VisualState.Setters>
+                                    <Setter Target="HoverFill.Opacity" Value="1" />
+                                    <Setter Target="BlockContent.Foreground" Value="{ThemeResource ListViewItemForegroundPointerOver}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Pressed">
+                                <VisualState.Setters>
+                                    <Setter Target="HoverFill.Opacity" Value="1" />
+                                    <Setter Target="HoverFill.Background" Value="{ThemeResource ListViewItemBackgroundPressed}" />
+                                    <Setter Target="BlockContent.Foreground" Value="{ThemeResource ListViewItemForegroundPointerOver}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Selected">
+                                <VisualState.Setters>
+                                    <Setter Target="SelectedFill.Opacity" Value="1" />
+                                    <Setter Target="BlockContent.Foreground" Value="{ThemeResource ListViewItemForegroundSelected}" />
+                                    <Setter Target="CheckSquare.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                    <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="PointerOverSelected">
+                                <VisualState.Setters>
+                                    <Setter Target="SelectedFill.Opacity" Value="1" />
+                                    <Setter Target="SelectedFill.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPointerOver}" />
+                                    <Setter Target="BlockContent.Foreground" Value="{ThemeResource ListViewItemForegroundSelected}" />
+                                    <Setter Target="CheckSquare.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                    <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="PressedSelected">
+                                <VisualState.Setters>
+                                    <Setter Target="SelectedFill.Opacity" Value="1" />
+                                    <Setter Target="SelectedFill.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPressed}" />
+                                    <Setter Target="BlockContent.Foreground" Value="{ThemeResource ListViewItemForegroundSelected}" />
+                                    <Setter Target="CheckSquare.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                    <Setter Target="CheckGlyph.Opacity" Value="1" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                        <!-- Multi-select (X): a check box at the left, as the stock presenter shows on plain rows -->
+                        <VisualStateGroup x:Name="MultiSelectStates">
+                            <VisualState x:Name="MultiSelectDisabled" />
+                            <VisualState x:Name="MultiSelectEnabled">
+                                <VisualState.Setters>
+                                    <Setter Target="CheckSquare.Visibility" Value="Visible" />
+                                    <Setter Target="BlockContent.Margin" Value="40,0,20,0" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                    <Border
+                        x:Name="HoverFill"
+                        Margin="4,2"
+                        Background="{TemplateBinding BorderBrush}"
+                        CornerRadius="8"
+                        Opacity="0" />
+                    <Border
+                        x:Name="SelectedFill"
+                        Margin="4,2"
+                        Background="{ThemeResource ListViewItemBackgroundSelected}"
+                        CornerRadius="8"
+                        Opacity="0" />
+                    <Border
+                        x:Name="CheckSquare"
+                        Width="20"
+                        Height="20"
+                        Margin="12,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Visibility="Collapsed">
+                        <FontIcon
+                            x:Name="CheckGlyph"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                            Glyph="&#xE73E;"
+                            Opacity="0" />
+                    </Border>
+                    <ContentPresenter
+                        x:Name="BlockContent"
+                        Margin="{TemplateBinding Padding}"
+                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                        Content="{TemplateBinding Content}"
+                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                        ContentTransitions="{TemplateBinding ContentTransitions}" />
+                </Grid>
+            </ControlTemplate>
+            <Style
+                x:Key="PinnedItemStyle"
+                BasedOn="{StaticResource PlainItemStyle}"
+                TargetType="ListViewItem">
+                <Setter Property="Template" Value="{StaticResource BlockItemTemplate}" />
+                <Setter Property="Background" Value="{ThemeResource PinnedRowBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource PinnedRowHoverBrush}" />
+                <Setter Property="CornerRadius" Value="0" />
+            </Style>
+            <Style
+                x:Key="PinnedEndItemStyle"
+                BasedOn="{StaticResource PinnedItemStyle}"
+                TargetType="ListViewItem">
+                <Setter Property="CornerRadius" Value="0,0,8,8" />
+            </Style>
+            <Style
+                x:Key="PriorityItemStyle"
+                BasedOn="{StaticResource PlainItemStyle}"
+                TargetType="ListViewItem">
+                <Setter Property="Template" Value="{StaticResource BlockItemTemplate}" />
+                <Setter Property="Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource PriorityRowHoverBrush}" />
+                <Setter Property="CornerRadius" Value="0" />
+            </Style>
+            <Style
+                x:Key="PriorityEndItemStyle"
+                BasedOn="{StaticResource PriorityItemStyle}"
+                TargetType="ListViewItem">
+                <Setter Property="CornerRadius" Value="0,0,8,8" />
+            </Style>
+
+            <!-- A thread row of list mode, two lines: the unread dot and the avatar, then the sender, the count, the
+                 attachment mark, the subject and the time, then the snippet over the full width. The quick actions
+                 take the place of the time while the pointer is on the row. -->
+            <!-- A load changes a kept row in place, so the bindings follow the item. -->
+            <DataTemplate x:Key="RowTemplate" x:DataType="local:SummaryItem">
+                <Grid
+                    x:DefaultBindMode="OneWay"
+                    Padding="0,8"
+                    Background="Transparent"
+                    PointerCanceled="OnRowPointerExited"
+                    PointerEntered="OnRowPointerEntered"
+                    PointerMoved="OnRowPointerMoved"
+                    PointerExited="OnRowPointerExited">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="{x:Bind AvatarColumn}" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Unread Dot: 8 epx in its own 12 epx column, 4 epx left of the avatar, inside the row highlight -->
+                    <Ellipse
+                        Width="8"
+                        Height="8"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                        Visibility="{x:Bind Unread}" />
+
+                    <!-- Avatar: a palette fill with the initials, which PersonPicture cannot take, then the photo of the
+                         sender in its place when it comes. The ring leaves a 2 px gap, so a ring of the same color stays
+                         apart. The status says Photo or Initials. -->
+                    <local:Island
+                        Grid.Column="1"
+                        Width="32"
+                        Height="32"
+                        HorizontalAlignment="{x:Bind AvatarAlignment}"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="{x:Bind AvatarId}"
+                        AutomationProperties.ItemStatus="{x:Bind AvatarStatus}"
+                        AutomationProperties.Name="{x:Bind Sender}"
+                        Background="{x:Bind AvatarFill}"
+                        CornerRadius="16">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            Text="{x:Bind AvatarInitials}" />
+                    </local:Island>
+                    <!-- Account ring: only with more than one account. The status names the color. -->
+                    <local:Island
+                        Grid.Column="1"
+                        Width="40"
+                        Height="40"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="{x:Bind RingId}"
+                        AutomationProperties.ItemStatus="{x:Bind RingColorName}"
+                        AutomationProperties.Name="{x:Bind AccountEmail}"
+                        BorderBrush="{x:Bind RingBrush}"
+                        BorderThickness="2"
+                        CornerRadius="20"
+                        ToolTipService.ToolTip="{x:Bind AccountEmail}"
+                        Visibility="{x:Bind ShowRing}" />
+
+                    <!-- Row Text -->
+                    <Grid
+                        x:Name="RowText"
+                        Grid.Column="2"
+                        Margin="{x:Bind TextMargin}"
+                        Padding="12,0,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="20" />
+                            <RowDefinition Height="20" />
+                        </Grid.RowDefinitions>
+                        <!-- Margins, not ColumnSpacing: a hidden badge or clip must leave no gap -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                MaxWidth="200"
+                                VerticalAlignment="Center"
+                                FontWeight="{x:Bind SenderWeight}"
+                                Style="{ThemeResource RowPrimaryTextStyle}"
+                                MaxLines="1"
+                                Text="{x:Bind Sender}"
+                                TextTrimming="CharacterEllipsis" />
+                            <muxc:InfoBadge
+                                Grid.Column="1"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource RowBadgeBrush}"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                Visibility="{x:Bind HasThreadCount}"
+                                Value="{x:Bind ThreadCount}" />
+                            <FontIcon
+                                Grid.Column="2"
+                                Margin="8,0,0,0"
+                                FontSize="14"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE723;"
+                                Visibility="{x:Bind HasAttachments}" />
+                            <TextBlock
+                                Grid.Column="3"
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Center"
+                                FontWeight="Medium"
+                                Style="{ThemeResource RowPrimaryTextStyle}"
+                                MaxLines="1"
+                                Text="{x:Bind Subject}"
+                                TextTrimming="CharacterEllipsis" />
+                            <!-- Time and marks -->
+                            <StackPanel
+                                x:Name="RowMeta"
+                                Grid.Column="4"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="6">
+                                <StackPanel.OpacityTransition>
+                                    <ScalarTransition Duration="0:0:0.083" />
+                                </StackPanel.OpacityTransition>
+                                <!-- Pin Mark: an Island, so UI Automation sees it -->
+                                <local:Island AutomationProperties.AutomationId="PinMark" Visibility="{x:Bind Pinned}">
+                                    <FontIcon
+                                        FontSize="12"
+                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                        Glyph="&#xE718;" />
+                                </local:Island>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{ThemeResource RowTimeTextStyle}"
+                                    Text="{x:Bind Time}" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock
+                            Grid.Row="1"
+                            VerticalAlignment="Center"
+                            Style="{ThemeResource RowSecondaryTextStyle}"
+                            MaxLines="1"
+                            Text="{x:Bind Snippet}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Grid>
+
+                    <!-- Quick actions: over the right end of the row, on a fade, so the text does not move. They stay
+                         in the tree while hidden, so UI Automation reaches them. Only the pointer shows them. See ShowRowActions. -->
+                    <Grid
+                        x:Name="RowActions"
+                        Grid.Column="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Opacity="0"
+                        Visibility="{x:Bind CanTriage}">
+                        <Grid.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.083" />
+                        </Grid.OpacityTransition>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Rectangle x:Name="RowFade" />
+                        <StackPanel
+                            x:Name="RowActionsBack"
+                            Grid.Column="1"
+                            Padding="2"
+                            Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+                            CornerRadius="6"
+                            Orientation="Horizontal"
+                            Spacing="2">
+                            <!-- Done: first, as Spark's check on hover -->
+                            <Button
+                                AutomationProperties.AutomationId="DoneRowButton"
+                                AutomationProperties.Name="{x:Bind ArchiveLabel}"
+                                Click="OnDoneClick"
+                                Content="{x:Bind ArchiveGlyph}"
+                                Style="{StaticResource RowActionButtonStyle}"
+                                ToolTipService.ToolTip="{x:Bind ArchiveLabel}" />
+                            <Button
+                                AutomationProperties.AutomationId="PriorityButton"
+                                AutomationProperties.Name="{x:Bind PriorityLabel}"
+                                Click="OnPriorityClick"
+                                Content="&#xE945;"
+                                Style="{StaticResource RowActionButtonStyle}"
+                                ToolTipService.ToolTip="{x:Bind PriorityLabel}" />
+                            <Button
+                                AutomationProperties.AutomationId="ReadButton"
+                                AutomationProperties.Name="{x:Bind ReadLabel}"
+                                Click="OnReadClick"
+                                Content="{x:Bind ReadGlyph}"
+                                Style="{StaticResource RowActionButtonStyle}"
+                                ToolTipService.ToolTip="{x:Bind ReadLabel}" />
+                            <Button
+                                AutomationProperties.AutomationId="PinButton"
+                                AutomationProperties.Name="{x:Bind PinLabel}"
+                                Click="OnPinClick"
+                                Content="{x:Bind PinGlyph}"
+                                Style="{StaticResource RowActionButtonStyle}"
+                                ToolTipService.ToolTip="{x:Bind PinLabel}" />
+                            <Button
+                                AutomationProperties.AutomationId="LabelButton"
+                                AutomationProperties.Name="Change label"
+                                Click="OnLabelClick"
+                                Content="&#xE8EC;"
+                                Style="{StaticResource RowActionButtonStyle}"
+                                ToolTipService.ToolTip="Change label" />
+                            <Button
+                                AutomationProperties.AutomationId="DeleteButton"
+                                AutomationProperties.Name="Delete"
+                                Click="OnDeleteClick"
+                                Content="&#xE74D;"
+                                Style="{StaticResource RowActionButtonStyle}"
+                                ToolTipService.ToolTip="Delete" />
+                            <Button
+                                AutomationProperties.AutomationId="SnoozeButton"
+                                AutomationProperties.Name="Snooze"
+                                Click="OnSnoozeClick"
+                                Content="&#xE823;"
+                                Style="{StaticResource RowActionButtonStyle}"
+                                ToolTipService.ToolTip="Snooze" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Gatekeeper: always shown in New Senders, at the right edge -->
+                    <StackPanel
+                        Grid.Column="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="4"
+                        Visibility="{x:Bind IsNewSender}">
+                        <Button
+                            AutomationProperties.AutomationId="AcceptSenderButton"
+                            AutomationProperties.Name="Accept sender"
+                            Click="OnAcceptClick"
+                            Content="&#xE8FB;"
+                            Style="{StaticResource RowActionButtonStyle}"
+                            ToolTipService.ToolTip="Accept sender" />
+                        <Button
+                            AutomationProperties.AutomationId="BlockSenderButton"
+                            AutomationProperties.Name="Block sender"
+                            Click="OnBlockClick"
+                            Content="&#xE8F8;"
+                            Style="{StaticResource RowActionButtonStyle}"
+                            ToolTipService.ToolTip="Block sender" />
+                    </StackPanel>
+                </Grid>
+            </DataTemplate>
+            <!-- /Row Template -->
+
+            <!-- A thread row of the split view, three lines as in Spark: the sender, the count and the time, then the
+                 attachment mark and the subject, then the snippet. -->
+            <DataTemplate x:Key="SplitRowTemplate" x:DataType="local:SummaryItem">
+                <Grid
+                    x:DefaultBindMode="OneWay"
+                    Padding="0,8"
+                    Background="Transparent"
+                    PointerCanceled="OnRowPointerExited"
+                    PointerEntered="OnRowPointerEntered"
+                    PointerMoved="OnRowPointerMoved"
+                    PointerExited="OnRowPointerExited">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="{x:Bind AvatarColumn}" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Unread Dot: 8 epx in its own 12 epx column, 4 epx left of the avatar, inside the row highlight -->
+                    <Ellipse
+                        Width="8"
+                        Height="8"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                        Visibility="{x:Bind Unread}" />
+
+                    <!-- Avatar: a palette fill with the initials, which PersonPicture cannot take, then the photo of the
+                         sender in its place when it comes. The ring leaves a 2 px gap, so a ring of the same color stays
+                         apart. The status says Photo or Initials. -->
+                    <local:Island
+                        Grid.Column="1"
+                        Width="32"
+                        Height="32"
+                        HorizontalAlignment="{x:Bind AvatarAlignment}"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="{x:Bind AvatarId}"
+                        AutomationProperties.ItemStatus="{x:Bind AvatarStatus}"
+                        AutomationProperties.Name="{x:Bind Sender}"
+                        Background="{x:Bind AvatarFill}"
+                        CornerRadius="16">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            Text="{x:Bind AvatarInitials}" />
+                    </local:Island>
+                    <!-- Account ring: only with more than one account. The status names the color. -->
+                    <local:Island
+                        Grid.Column="1"
+                        Width="40"
+                        Height="40"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="{x:Bind RingId}"
+                        AutomationProperties.ItemStatus="{x:Bind RingColorName}"
+                        AutomationProperties.Name="{x:Bind AccountEmail}"
+                        BorderBrush="{x:Bind RingBrush}"
+                        BorderThickness="2"
+                        CornerRadius="20"
+                        ToolTipService.ToolTip="{x:Bind AccountEmail}"
+                        Visibility="{x:Bind ShowRing}" />
+
+                    <!-- Row Text -->
+                    <Grid
+                        x:Name="RowText"
+                        Grid.Column="2"
+                        Margin="{x:Bind TextMargin}"
+                        Padding="12,0,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="20" />
+                            <RowDefinition Height="20" />
+                            <RowDefinition Height="20" />
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <!-- Sender and count: the sender trims, so the time always shows -->
+                            <Grid HorizontalAlignment="Left">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontWeight="{x:Bind SenderWeight}"
+                                    Style="{ThemeResource RowPrimaryTextStyle}"
+                                    MaxLines="1"
+                                    Text="{x:Bind Sender}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <muxc:InfoBadge
+                                    Grid.Column="1"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Background="{ThemeResource RowBadgeBrush}"
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                    Visibility="{x:Bind HasThreadCount}"
+                                    Value="{x:Bind ThreadCount}" />
+                            </Grid>
+                            <!-- Time and marks -->
+                            <StackPanel
+                                x:Name="RowMeta"
+                                Grid.Column="1"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="6">
+                                <StackPanel.OpacityTransition>
+                                    <ScalarTransition Duration="0:0:0.083" />
+                                </StackPanel.OpacityTransition>
+                                <!-- Pin Mark: an Island, so UI Automation sees it -->
+                                <local:Island AutomationProperties.AutomationId="PinMark" Visibility="{x:Bind Pinned}">
+                                    <FontIcon
+                                        FontSize="12"
+                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                        Glyph="&#xE718;" />
+                                </local:Island>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{ThemeResource RowTimeTextStyle}"
+                                    Text="{x:Bind Time}" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon
+                                Grid.Column="0"
+                                Margin="0,0,6,0"
+                                FontSize="14"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE723;"
+                                Visibility="{x:Bind HasAttachments}" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Margin="0"
+                                VerticalAlignment="Center"
+                                FontWeight="Medium"
+                                Style="{ThemeResource RowPrimaryTextStyle}"
+                                MaxLines="1"
+                                Text="{x:Bind Subject}"
+                                TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                        <TextBlock
+                            Grid.Row="2"
+                            VerticalAlignment="Center"
+                            Style="{ThemeResource RowSecondaryTextStyle}"
+                            MaxLines="1"
+                            Text="{x:Bind Snippet}"
+                            TextTrimming="CharacterEllipsis" />
+
+                        <!-- Quick actions: on the first line, in the place of the time, on a fade, so the text does not move
+                             and the subject and snippet lines stay free to click. 24 px buttons, so the six fit there. They
+                             stay in the tree while hidden, so UI Automation reaches them. Only the pointer shows them. See
+                             ShowRowActions. The negative margin lets the 24 px strip stand out of the 20 px line, not be cut. -->
+                        <Grid
+                            x:Name="RowActions"
+                            Margin="0,-2"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            IsHitTestVisible="False"
+                            Opacity="0"
+                            Visibility="{x:Bind CanTriage}">
+                            <Grid.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.083" />
+                            </Grid.OpacityTransition>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="24" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Rectangle x:Name="RowFade" />
+                            <StackPanel
+                                x:Name="RowActionsBack"
+                                Grid.Column="1"
+                                Padding="2,0"
+                                Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+                                CornerRadius="6"
+                                Orientation="Horizontal"
+                                Spacing="2">
+                                <!-- Done: first, as Spark's check on hover -->
+                                <Button
+                                    AutomationProperties.AutomationId="DoneRowButton"
+                                    AutomationProperties.Name="{x:Bind ArchiveLabel}"
+                                    Click="OnDoneClick"
+                                    Content="{x:Bind ArchiveGlyph}"
+                                    Style="{StaticResource RowActionSmallButtonStyle}"
+                                    ToolTipService.ToolTip="{x:Bind ArchiveLabel}" />
+                                <Button
+                                    AutomationProperties.AutomationId="PriorityButton"
+                                    AutomationProperties.Name="{x:Bind PriorityLabel}"
+                                    Click="OnPriorityClick"
+                                    Content="&#xE945;"
+                                    Style="{StaticResource RowActionSmallButtonStyle}"
+                                    ToolTipService.ToolTip="{x:Bind PriorityLabel}" />
+                                <Button
+                                    AutomationProperties.AutomationId="ReadButton"
+                                    AutomationProperties.Name="{x:Bind ReadLabel}"
+                                    Click="OnReadClick"
+                                    Content="{x:Bind ReadGlyph}"
+                                    Style="{StaticResource RowActionSmallButtonStyle}"
+                                    ToolTipService.ToolTip="{x:Bind ReadLabel}" />
+                                <Button
+                                    AutomationProperties.AutomationId="PinButton"
+                                    AutomationProperties.Name="{x:Bind PinLabel}"
+                                    Click="OnPinClick"
+                                    Content="{x:Bind PinGlyph}"
+                                    Style="{StaticResource RowActionSmallButtonStyle}"
+                                    ToolTipService.ToolTip="{x:Bind PinLabel}" />
+                                <Button
+                                    AutomationProperties.AutomationId="LabelButton"
+                                    AutomationProperties.Name="Change label"
+                                    Click="OnLabelClick"
+                                    Content="&#xE8EC;"
+                                    Style="{StaticResource RowActionSmallButtonStyle}"
+                                    ToolTipService.ToolTip="Change label" />
+                                <Button
+                                    AutomationProperties.AutomationId="DeleteButton"
+                                    AutomationProperties.Name="Delete"
+                                    Click="OnDeleteClick"
+                                    Content="&#xE74D;"
+                                    Style="{StaticResource RowActionSmallButtonStyle}"
+                                    ToolTipService.ToolTip="Delete" />
+                                <Button
+                                    AutomationProperties.AutomationId="SnoozeButton"
+                                    AutomationProperties.Name="Snooze"
+                                    Click="OnSnoozeClick"
+                                    Content="&#xE823;"
+                                    Style="{StaticResource RowActionSmallButtonStyle}"
+                                    ToolTipService.ToolTip="Snooze" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Gatekeeper: always shown in New Senders, at the right edge -->
+                    <StackPanel
+                        Grid.Column="2"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="4"
+                        Visibility="{x:Bind IsNewSender}">
+                        <Button
+                            AutomationProperties.AutomationId="AcceptSenderButton"
+                            AutomationProperties.Name="Accept sender"
+                            Click="OnAcceptClick"
+                            Content="&#xE8FB;"
+                            Style="{StaticResource RowActionButtonStyle}"
+                            ToolTipService.ToolTip="Accept sender" />
+                        <Button
+                            AutomationProperties.AutomationId="BlockSenderButton"
+                            AutomationProperties.Name="Block sender"
+                            Click="OnBlockClick"
+                            Content="&#xE8F8;"
+                            Style="{StaticResource RowActionButtonStyle}"
+                            ToolTipService.ToolTip="Block sender" />
+                    </StackPanel>
+                </Grid>
+            </DataTemplate>
+            <!-- /Split Row Template -->
+
+            <!-- A bundle row: the category icon, the name and the count, a chip for each sender, then the chevron.
+                 Sweep takes the place of the icon while the pointer is on the row. A click opens the bundle as its
+                 own page. -->
+            <DataTemplate x:Key="BundleTemplate" x:DataType="local:BundleItem">
+                <Grid
+                    Padding="0,8"
+                    Background="Transparent"
+                    PointerCanceled="OnRowPointerExited"
+                    PointerEntered="OnRowPointerEntered"
+                    PointerMoved="OnRowPointerMoved"
+                    PointerExited="OnRowPointerExited">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="{x:Bind IconColumn}" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Unread Dot: 8 epx in its own 12 epx column, 4 epx left of the avatar, inside the row highlight -->
+                    <Ellipse
+                        Width="8"
+                        Height="8"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                        Visibility="{x:Bind Unread}" />
+
+                    <!-- Category Icon: the outer size of an avatar, so its edges line up with the avatars -->
+                    <local:Island
+                        x:Name="RowMeta"
+                        Grid.Column="1"
+                        Width="{x:Bind IconSize}"
+                        Height="{x:Bind IconSize}"
+                        HorizontalAlignment="{x:Bind IconAlignment}"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="{x:Bind IconId}">
+                        <local:Island.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.083" />
+                        </local:Island.OpacityTransition>
+                        <Grid
+                            Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                            CornerRadius="{x:Bind IconCorner}"
+                            Visibility="{x:Bind IsNotifications}">
+                            <FontIcon
+                                FontSize="16"
+                                Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                Glyph="{x:Bind Glyph}" />
+                        </Grid>
+                        <Grid
+                            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                            CornerRadius="{x:Bind IconCorner}"
+                            Visibility="{x:Bind IsNewsletters}">
+                            <FontIcon
+                                FontSize="16"
+                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                Glyph="{x:Bind Glyph}" />
+                        </Grid>
+                    </local:Island>
+
+                    <!-- Sweep: takes the place of the icon on hover, in the same circle, as Spark turns the avatar into
+                         the action. The chevron stays. -->
+                    <Grid
+                        x:Name="RowActions"
+                        Grid.Column="1"
+                        HorizontalAlignment="{x:Bind IconAlignment}"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Opacity="0">
+                        <Grid.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.083" />
+                        </Grid.OpacityTransition>
+                        <Button
+                            Width="{x:Bind IconSize}"
+                            Height="{x:Bind IconSize}"
+                            AutomationProperties.AutomationId="{x:Bind SweepId}"
+                            AutomationProperties.Name="Mark all as done"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            Click="OnSweepClick"
+                            Content="&#xE930;"
+                            CornerRadius="{x:Bind IconCorner}"
+                            FontSize="16"
+                            Style="{StaticResource RowActionButtonStyle}"
+                            Tag="{x:Bind Section}"
+                            ToolTipService.ToolTip="Mark all as done" />
+                    </Grid>
+
+                    <Grid Grid.Column="2" Padding="12,0,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="20" />
+                            <RowDefinition Height="20" />
+                        </Grid.RowDefinitions>
+                        <!-- Title and count: the title trims before the count goes -->
+                        <Grid HorizontalAlignment="Left" ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="{x:Bind LabelId}"
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="{x:Bind Title}"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="NoWrap" />
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind CountText}" />
+                        </Grid>
+                        <!-- Sender chips: one line; the last chip that fits trims with "…" at the row edge -->
+                        <!-- An Island, so UI Automation sees the line -->
+                        <local:Island Grid.Row="1" AutomationProperties.AutomationId="{x:Bind SendersId}">
+                            <ItemsControl
+                                IsTabStop="False"
+                                ItemsSource="{x:Bind Senders}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <local:TrimPanel Spacing="12" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:BundleSender">
+                                        <!-- Margins, not ColumnSpacing: a read sender's collapsed dot must leave no gap -->
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse
+                                                Width="6"
+                                                Height="6"
+                                                Margin="0,0,4,0"
+                                                VerticalAlignment="Center"
+                                                Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                Visibility="{x:Bind Unread}" />
+                                            <!-- The photo of the sender when it comes, else the initial on the avatar color. An
+                                                 Island, so UI Automation sees the photo. -->
+                                            <local:Island
+                                                Grid.Column="1"
+                                                Width="16"
+                                                Height="16"
+                                                Margin="0,0,4,0"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.AutomationId="{x:Bind PhotoId, Mode=OneWay}"
+                                                Background="{x:Bind AvatarFill, Mode=OneWay}"
+                                                CornerRadius="8">
+                                                <TextBlock
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.AccessibilityView="Raw"
+                                                    FontSize="9"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="White"
+                                                    Text="{x:Bind Initial, Mode=OneWay}" />
+                                            </local:Island>
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                Text="{x:Bind Name}"
+                                                TextTrimming="CharacterEllipsis"
+                                                TextWrapping="NoWrap" />
+                                            <TextBlock
+                                                Grid.Column="3"
+                                                Margin="4,0,0,0"
+                                                VerticalAlignment="Center"
+                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="{x:Bind CountText}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </local:Island>
+                    </Grid>
+
+                    <!-- Chevron: stays on hover -->
+                    <FontIcon
+                        Grid.Column="3"
+                        Width="28"
+                        Margin="8,0,0,0"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        Glyph="&#xE76C;" />
+                </Grid>
+            </DataTemplate>
+            <!-- /Bundle Template -->
+
+            <local:ListItemTemplateSelector
+                x:Key="ItemTemplateSelector"
+                BundleTemplate="{StaticResource BundleTemplate}"
+                RowTemplate="{StaticResource RowTemplate}"
+                SplitRowTemplate="{StaticResource SplitRowTemplate}" />
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <!-- An Island, so a bundle page has a UI Automation element: Page.Bundle_<section>. See ShowSection. -->
+    <!-- Transparent, so a wheel over the empty parts of the header scrolls the list. -->
+    <local:Island x:Name="ListRoot" Background="Transparent">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- The solid page color of the theme, under the island. RowColor reads it. -->
+        <Rectangle
+            x:Name="PageColorProbe"
+            Fill="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+            Visibility="Collapsed" />
+
+        <!-- Page Header: the title with the scope under it. The title starts on the edge of the boxes (SetLayout).
+             On a group page Back takes that edge with its arrow (PageBackButtonStyle), and the title starts after it (PageEdge.AfterBack). The first line of the title is centered on Back. The 12 px under the
+             scope keep the scroll line of the list clear of the text; the list then starts 4 px under the line, and the
+             first block adds its own 8, so the room above and under the line looks the same. -->
+        <Grid x:Name="PageHeader" Margin="16,11,16,12">
+            <StackPanel Margin="0,4,0,0">
+                <TextBlock
+                    x:Name="TitleText"
+                    AutomationProperties.AutomationId="TopBar.Title"
+                    AutomationProperties.HeadingLevel="Level1"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap" />
+                <TextBlock
+                    x:Name="SubtitleText"
+                    AutomationProperties.AutomationId="TopBar.Subtitle"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap" />
+            </StackPanel>
+        </Grid>
+        <!-- /Page Header -->
+
+        <!-- Back on a group page: over the header, at the spot that PageBackButtonStyle sets -->
+        <Button
+            x:Name="ListBackButton"
+            AutomationProperties.AutomationId="ListBack"
+            AutomationProperties.Name="Back"
+            Click="OnListBackClick"
+            Style="{StaticResource PageBackButtonStyle}"
+            ToolTipService.ToolTip="Back (Alt+Left)"
+            Visibility="Collapsed" />
+
+        <!-- Sync Errors: one line for each account whose sync failed, and the error of an action. It shows only while
+             there is a problem. SetLayout aligns it with the rows. -->
+        <muxc:InfoBar
+            x:Name="SyncErrorBar"
+            Grid.Row="1"
+            Margin="8,0,8,8"
+            AutomationProperties.AutomationId="SyncErrorBar"
+            AutomationProperties.LiveSetting="Polite"
+            IsClosable="False"
+            IsOpen="False"
+            Severity="Error"
+            Visibility="Collapsed">
+            <muxc:InfoBar.ActionButton>
+                <HyperlinkButton
+                    x:Name="SignInAgainLink"
+                    Click="OnSignInAgainClick"
+                    Content="Sign in again" />
+            </muxc:InfoBar.ActionButton>
+
+            <!-- The lines after the first, each with its own Sign in again -->
+            <ItemsControl
+                x:Name="SyncErrors"
+                Margin="0,0,0,12"
+                Visibility="Collapsed">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:SyncErrorLine">
+                        <!-- Left aligned, so the link follows the text, and a long text wraps before the link -->
+                        <Grid HorizontalAlignment="Left" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="{x:Bind TextId}"
+                                Text="{x:Bind Text}"
+                                TextWrapping="Wrap" />
+                            <HyperlinkButton
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="{x:Bind SignInId}"
+                                Click="OnSignInAgainClick"
+                                Content="Sign in again"
+                                Visibility="{x:Bind CanSignIn}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </muxc:InfoBar>
+        <!-- /Sync Errors -->
+
+        <!-- The padding is the outer margin of the rows. SetInset makes it grow with the width. -->
+        <ListView
+            x:Name="List"
+            Grid.Row="2"
+            Padding="8,0,8,64"
+            AutomationProperties.AutomationId="SmartInboxList"
+            AutomationProperties.Name="Conversations"
+            ContextRequested="OnListContextRequested"
+            IsItemClickEnabled="True"
+            ItemClick="OnItemClick"
+            ItemContainerStyle="{StaticResource PlainItemStyle}"
+            ItemTemplateSelector="{StaticResource ItemTemplateSelector}"
+            SelectionChanged="OnSelectionChanged"
+            SelectionMode="Single">
+            <!-- No animation: a load shows its rows at once, so the rows do not slide or fade on a refresh -->
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection />
+            </ListView.ItemContainerTransitions>
+            <ListView.HeaderTransitions>
+                <TransitionCollection />
+            </ListView.HeaderTransitions>
+            <ListView.Header>
+                <!-- Gatekeeper Strip: "New senders N", then a card for each new sender, at the top of the Smart Inbox
+                     while the Gatekeeper is on. It is the head of the list, so it scrolls away with the rows. Its insets are
+                     the insets of the Pinned and Priority blocks, and its header text lines up with theirs. The rows
+                     start 8 into its bottom margin (ItemsStackPanel), so the block under it stays 24 away. -->
+                <local:Island
+                    x:Name="GatekeeperStrip"
+                    Margin="0,8,0,16"
+                    AutomationProperties.AutomationId="Gatekeeper.Strip"
+                    AutomationProperties.Name="New senders"
+                    RowSpacing="8"
+                    Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- The text of the button starts 20 into the strip, on the one left edge of the list labels -->
+                    <Button
+                        x:Name="NewSendersButton"
+                        Margin="12,0,0,0"
+                        Padding="8,4,8,4"
+                        AutomationProperties.AutomationId="Gatekeeper.Open"
+                        AutomationProperties.HeadingLevel="Level2"
+                        Click="OnNewSendersClick"
+                        Style="{StaticResource SubtleButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock VerticalAlignment="Center" Text="New senders" />
+                            <muxc:InfoBadge
+                                x:Name="NewSendersCount"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource RowBadgeBrush}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Glyph="&#xE76C;" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        HorizontalAlignment="Right"
+                        AutomationProperties.AutomationId="Gatekeeper.More"
+                        AutomationProperties.Name="More new-sender actions"
+                        Content="&#xE712;"
+                        Style="{StaticResource RowActionButtonStyle}"
+                        ToolTipService.ToolTip="More">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuFlyoutItem
+                                    AutomationProperties.AutomationId="Gatekeeper.AcceptAll"
+                                    Click="OnAcceptAllClick"
+                                    Text="Accept all">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE8FB;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem
+                                    AutomationProperties.AutomationId="Gatekeeper.BlockAll"
+                                    Click="OnBlockAllClick"
+                                    Text="Block all">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE8F8;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+
+                    <!-- Cards: one row that scrolls sideways when the cards do not fit. The 12 px under the cards
+                         are for the scroll bar. -->
+                    <ScrollViewer
+                        x:Name="GatekeeperScroller"
+                        AutomationProperties.AutomationId="Gatekeeper.Scroller"
+                        Grid.Row="1"
+                        Padding="0,0,0,12"
+                        HorizontalScrollBarVisibility="Auto"
+                        HorizontalScrollMode="Enabled"
+                        VerticalScrollBarVisibility="Disabled"
+                        VerticalScrollMode="Disabled">
+                        <ItemsControl x:Name="GatekeeperSenders" IsTabStop="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="12" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:NewSenderItem">
+                                    <!-- New-Sender Card: a click anywhere on it opens the preview, as in Spark.
+                                         The card button lies under the content and fills the card over its padding;
+                                         the avatar and the texts let the pointer through to it. Accept and Block
+                                         stay their own buttons. -->
+                                    <local:Island
+                                        Width="280"
+                                        Padding="16"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        ColumnSpacing="12"
+                                        CornerRadius="{ThemeResource OverlayCornerRadius}"
+                                        RowSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="40" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <Button
+                                            Grid.RowSpan="3"
+                                            Grid.ColumnSpan="2"
+                                            Margin="-16"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Stretch"
+                                            AutomationProperties.AutomationId="{x:Bind CardId}"
+                                            AutomationProperties.Name="{x:Bind Name}"
+                                            Click="OnGkCardClick"
+                                            CornerRadius="{ThemeResource OverlayCornerRadius}"
+                                            FocusVisualMargin="0"
+                                            Style="{StaticResource SubtleButtonStyle}" />
+
+                                        <!-- Avatar: the palette fill with the initials, then the photo of the sender when it
+                                             comes. The status says Photo or Initials. -->
+                                        <local:Island
+                                            Width="40"
+                                            Height="40"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="{x:Bind AvatarId}"
+                                            AutomationProperties.ItemStatus="{x:Bind AvatarStatus, Mode=OneWay}"
+                                            AutomationProperties.Name="{x:Bind Name}"
+                                            Background="{x:Bind AvatarFill, Mode=OneWay}"
+                                            CornerRadius="20"
+                                            IsHitTestVisible="False"
+                                            Loaded="OnGkAvatarLoaded"
+                                            Unloaded="OnGkAvatarUnloaded">
+                                            <TextBlock
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.AccessibilityView="Raw"
+                                                FontSize="14"
+                                                FontWeight="SemiBold"
+                                                Foreground="White"
+                                                Text="{x:Bind AvatarInitials, Mode=OneWay}" />
+                                        </local:Island>
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            IsHitTestVisible="False">
+                                            <TextBlock
+                                                AutomationProperties.AutomationId="{x:Bind NameId}"
+                                                MaxLines="1"
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="{x:Bind Name}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <TextBlock
+                                                AutomationProperties.AutomationId="{x:Bind AddressId}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                MaxLines="1"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="{x:Bind Address}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+
+                                        <!-- Subject: part of the click area of the card -->
+                                        <Grid
+                                            Grid.Row="1"
+                                            Grid.Column="1"
+                                            ColumnSpacing="8"
+                                            IsHitTestVisible="False">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon
+                                                VerticalAlignment="Center"
+                                                FontSize="12"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Glyph="&#xE715;" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                AutomationProperties.AutomationId="{x:Bind SubjectId}"
+                                                VerticalAlignment="Center"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                MaxLines="1"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="{x:Bind Subject}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+
+                                        <Grid
+                                            Grid.Row="2"
+                                            Grid.ColumnSpan="2"
+                                            ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button
+                                                AutomationProperties.AutomationId="{x:Bind AcceptId}"
+                                                AutomationProperties.Name="{x:Bind AcceptName}"
+                                                Click="OnGkAcceptClick"
+                                                Style="{StaticResource AccentPillButtonStyle}">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <FontIcon FontSize="14" Glyph="&#xE8E1;" />
+                                                    <TextBlock Text="Accept" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button
+                                                Grid.Column="1"
+                                                AutomationProperties.AutomationId="{x:Bind BlockId}"
+                                                AutomationProperties.Name="{x:Bind BlockName}"
+                                                Click="OnGkBlockClick"
+                                                Style="{StaticResource PillButtonStyle}">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <FontIcon FontSize="14" Glyph="&#xE8E0;" />
+                                                    <TextBlock Text="Block" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </local:Island>
+                                    <!-- /New-Sender Card -->
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </local:Island>
+                <!-- /Gatekeeper Strip -->
+            </ListView.Header>
+
+            <!-- Headers scroll with the rows, as in Spark. A sticky header would need a fill over the Mica. The rows
+                 start 8 higher, so the first header, which has 16 above it, starts 12 under the scroll line, as the
+                 strip does. -->
+            <ListView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsStackPanel Margin="0,-8,0,0" AreStickyGroupHeadersEnabled="False" />
+                </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
+
+            <!-- A block header draws the tinted top of its block: the icon, the label, Sweep and a divider. A date
+                 header is a quiet label with Mark all as done. -->
+            <ListView.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderContainerStyle>
+                        <Style TargetType="ListViewHeaderItem">
+                            <Setter Property="MinHeight" Value="0" />
+                            <Setter Property="Margin" Value="0" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <!-- Up and Down move between rows only. Tab leaves the list (tab navigation is Once), so
+                                 the keyboard sweeps with Ctrl+Shift+E on a row. -->
+                            <Setter Property="IsTabStop" Value="False" />
+                            <!-- Only the content: the default template adds a divider and a gap under it, which would
+                                 split a block header from its rows -->
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListViewHeaderItem">
+                                        <ContentPresenter
+                                            HorizontalContentAlignment="Stretch"
+                                            Content="{TemplateBinding Content}"
+                                            ContentTemplate="{TemplateBinding ContentTemplate}" />
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </GroupStyle.HeaderContainerStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate x:DataType="local:ListGroup">
+                            <local:Island
+                                AutomationProperties.AutomationId="{x:Bind AutomationId}"
+                                AutomationProperties.Name="{x:Bind Title}"
+                                Background="Transparent"
+                                DataContextChanged="OnHeaderDataContextChanged"
+                                PointerCanceled="OnHeaderPointerExited"
+                                PointerCaptureLost="OnHeaderPointerExited"
+                                PointerEntered="OnHeaderPointerEntered"
+                                PointerExited="OnHeaderPointerExited"
+                                PointerMoved="OnHeaderPointerMoved">
+                                <!-- Block Header: the 38 px tinted top of its block, as in Spark, as wide as the rows. Its glyph
+                                     starts on the left edge of the content, with the avatars and "New senders". It has no inset at the right, so
+                                     Mark all as done ends on the right edge of the block. -->
+                                <Grid Margin="0,16,0,0" Visibility="{x:Bind IsCard}">
+                                    <Border
+                                        Background="{ThemeResource PinnedRowBrush}"
+                                        CornerRadius="8,8,0,0"
+                                        Visibility="{x:Bind IsPinned}" />
+                                    <Border
+                                        Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                                        CornerRadius="8,8,0,0"
+                                        Visibility="{x:Bind IsPriority}" />
+                                    <!-- The icon starts on the avatar edge: 8 into the block, then the 12 of the dot column -->
+                                    <Grid Height="38" Padding="20,0,0,0">
+                                        <StackPanel
+                                            VerticalAlignment="Center"
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            Visibility="{x:Bind IsPinned}">
+                                            <!-- An Island, so UI Automation measures the icon (raw view) -->
+                                            <local:Island
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.AccessibilityView="Raw"
+                                                AutomationProperties.AutomationId="{x:Bind IconId}">
+                                                <FontIcon
+                                                    FontSize="12"
+                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                    Glyph="&#xE718;" />
+                                            </local:Island>
+                                            <TextBlock
+                                                AutomationProperties.AutomationId="{x:Bind LabelId}"
+                                                AutomationProperties.HeadingLevel="Level2"
+                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="{x:Bind Title}" />
+                                        </StackPanel>
+                                        <StackPanel
+                                            VerticalAlignment="Center"
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            Visibility="{x:Bind IsPriority}">
+                                            <!-- An Island, so UI Automation measures the icon (raw view) -->
+                                            <local:Island
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.AccessibilityView="Raw"
+                                                AutomationProperties.AutomationId="{x:Bind IconId}">
+                                                <FontIcon
+                                                    FontSize="12"
+                                                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                    Glyph="&#xE945;" />
+                                            </local:Island>
+                                            <TextBlock
+                                                AutomationProperties.AutomationId="{x:Bind LabelId}"
+                                                AutomationProperties.HeadingLevel="Level2"
+                                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="{x:Bind Title}" />
+                                        </StackPanel>
+                                        <!-- Mark all as done: on hover and on keyboard focus. See ShowHeaderSweep. -->
+                                        <Button
+                                            AutomationProperties.AutomationId="{x:Bind SweepId}"
+                                            AutomationProperties.Name="{x:Bind SweepName}"
+                                            Click="OnSweepClick"
+                                            GotFocus="OnHeaderSweepFocus"
+                                            LostFocus="OnHeaderSweepFocus"
+                                            Style="{StaticResource HeaderSweepButtonStyle}"
+                                            Tag="{x:Bind}"
+                                            Visibility="{x:Bind CanSweep}" />
+                                        <Rectangle
+                                            Height="1"
+                                            VerticalAlignment="Bottom"
+                                            Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    </Grid>
+                                </Grid>
+
+                                <!-- Date Header: the label, and Mark all as done at the right end. It shows on hover and on
+                                     keyboard focus. -->
+                                <Grid
+                                    MinHeight="28"
+                                    Padding="20,16,0,4"
+                                    Visibility="{x:Bind IsDate}">
+                                    <Button
+                                        AutomationProperties.AutomationId="{x:Bind SweepId}"
+                                        AutomationProperties.Name="{x:Bind SweepName}"
+                                        Click="OnSweepClick"
+                                        GotFocus="OnHeaderSweepFocus"
+                                        LostFocus="OnHeaderSweepFocus"
+                                        Style="{StaticResource HeaderSweepButtonStyle}"
+                                        Tag="{x:Bind}"
+                                        Visibility="{x:Bind CanSweep}" />
+                                    <TextBlock
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.HeadingLevel="Level2"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource BodyTextBlockStyle}"
+                                        Text="{x:Bind Title}" />
+                                </Grid>
+                            </local:Island>
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </ListView.GroupStyle>
+        </ListView>
+
+        <!-- Scroll Edge: a 1 px line along the top edge of the list, under the error bar when it shows, while the list
+             is scrolled past its top. It lies over the content, so the content does not move. An Island, so UI
+             Automation sees it. -->
+        <local:Island
+            x:Name="ScrollEdge"
+            Grid.Row="2"
+            Height="1"
+            VerticalAlignment="Top"
+            AutomationProperties.AutomationId="ScrollEdge.List"
+            Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+            IsHitTestVisible="False"
+            Visibility="Collapsed" />
+
+        <!-- Empty state of the view -->
+        <StackPanel
+            x:Name="EmptyState"
+            Grid.Row="2"
+            Margin="32,0,32,96"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            AutomationProperties.AutomationId="EmptyState"
+            Spacing="8"
+            Visibility="Collapsed">
+            <FontIcon
+                x:Name="EmptyGlyph"
+                Margin="0,0,0,8"
+                FontSize="40"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            <TextBlock
+                x:Name="EmptyTitle"
+                HorizontalAlignment="Center"
+                Style="{StaticResource BodyStrongTextBlockStyle}" />
+            <TextBlock
+                x:Name="EmptyText"
+                HorizontalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+        </StackPanel>
+    </local:Island>
+</UserControl>

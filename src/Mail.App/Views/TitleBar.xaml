@@ -1,0 +1,278 @@
+<UserControl
+    x:Class="Mail.App.Views.TitleBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Height="48">
+
+    <!-- This control rebuilds the TitleBar of WinUI 3 (expanded 48 px layout), copied from Messages without the content
+         area. The ☰ button is the pane toggle, and the app icon follows it. New message sits before the caption buttons, as
+         "Create event" does in Leaf Calendar. The caption buttons look as Windows draws them for a tall title bar, but
+         this control draws them. The caption buttons never get the pointer. The title bar input of the window sits
+         over them and reports hover and press, as TitleBarInput shows. -->
+    <UserControl.Resources>
+        <!-- The ☰ and New message buttons are 40 px square with a 2 px margin and subtle fills, as the one of the TitleBar of WinUI 3. -->
+        <Style x:Key="TitleBarNavButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="{StaticResource UseSystemFocusVisuals}" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid
+                            x:Name="RootGrid"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootGrid.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootGrid.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}" />
+                                            <Setter Target="Content.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter
+                                x:Name="Content"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                AutomationProperties.AccessibilityView="Raw"
+                                Content="{TemplateBinding Content}"
+                                Foreground="{TemplateBinding Foreground}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A caption button is 46 by 48 px with a 10 px Segoe Fluent Icons glyph. It shows subtle fills on hover and
+             press, and a dim glyph while the window is inactive. -->
+        <Style x:Key="CaptionButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="48" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="RootGrid" Background="{TemplateBinding Background}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CaptionStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootGrid.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootGrid.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}" />
+                                            <Setter Target="Glyph.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Inactive">
+                                        <VisualState.Setters>
+                                            <Setter Target="Glyph.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <TextBlock
+                                x:Name="Glyph"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AccessibilityView="Raw"
+                                FontFamily="{TemplateBinding FontFamily}"
+                                FontSize="{TemplateBinding FontSize}"
+                                Foreground="{TemplateBinding Foreground}"
+                                Text="{TemplateBinding Content}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Close shows the red of Windows with a white glyph on hover and press. -->
+        <Style
+            x:Key="CloseCaptionButtonStyle"
+            BasedOn="{StaticResource CaptionButtonStyle}"
+            TargetType="Button">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="RootGrid" Background="{TemplateBinding Background}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CaptionStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootGrid.Background" Value="#C42B1C" />
+                                            <Setter Target="Glyph.Foreground" Value="White" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RootGrid.Background" Value="#E5C42B1C" />
+                                            <Setter Target="Glyph.Foreground" Value="#B3FFFFFF" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Inactive">
+                                        <VisualState.Setters>
+                                            <Setter Target="Glyph.Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <TextBlock
+                                x:Name="Glyph"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AccessibilityView="Raw"
+                                FontFamily="{TemplateBinding FontFamily}"
+                                FontSize="{TemplateBinding FontSize}"
+                                Foreground="{TemplateBinding Foreground}"
+                                Text="{TemplateBinding Content}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="LayoutRoot" Background="Transparent">
+        <!-- While the window is inactive, the buttons and the caption title dim and the icon fades, as in the TitleBar of
+             WinUI 3. -->
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="ActivationStates">
+                <VisualState x:Name="Active" />
+                <VisualState x:Name="Deactivated">
+                    <VisualState.Setters>
+                        <Setter Target="MenuButton.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <Setter Target="ComposeButton.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <Setter Target="CaptionText.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <Setter Target="IconImage.Opacity" Value="0.5" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="LeftEdgeColumn" Width="2" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition x:Name="MenuGapColumn" Width="10" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Navigation -->
+        <Button
+            x:Name="MenuButton"
+            Grid.Column="1"
+            AutomationProperties.AutomationId="Main.MenuButton"
+            AutomationProperties.Name="Show or hide navigation"
+            Click="OnMenuClick"
+            Style="{StaticResource TitleBarNavButtonStyle}"
+            ToolTipService.ToolTip="Show or hide navigation">
+            <FontIcon
+                FontSize="16"
+                Glyph="&#xE700;" />
+        </Button>
+
+        <!-- App Icon (no name): 12 px after ☰ (its 2 px margin and the 10 px gap), or 16 px from the edge without ☰.
+             Decoded at its size on screen, so it is not shrunk with jagged edges. Raw: it is decoration, so a screen
+             reader skips it. -->
+        <Image
+            x:Name="IconImage"
+            Grid.Column="3"
+            Width="16"
+            Height="16"
+            VerticalAlignment="Center"
+            AutomationProperties.AccessibilityView="Raw"
+            AutomationProperties.AutomationId="TitleBar.Icon">
+            <Image.Source>
+                <BitmapImage
+                    DecodePixelHeight="16"
+                    DecodePixelType="Logical"
+                    DecodePixelWidth="16"
+                    UriSource="ms-appx:///Assets/AppIcon.ico" />
+            </Image.Source>
+        </Image>
+
+        <!-- Caption Title: only a pop-out compose window sets it, to its subject. It trims 8 px before the caption
+             buttons. -->
+        <TextBlock
+            x:Name="CaptionText"
+            Grid.Column="4"
+            Margin="12,0,8,2"
+            VerticalAlignment="Center"
+            AutomationProperties.AutomationId="TitleBar.Caption"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            TextTrimming="CharacterEllipsis"
+            TextWrapping="NoWrap"
+            Visibility="Collapsed" />
+
+        <!-- New Message: the last element before the caption buttons, 8 px from Minimize -->
+        <Button
+            x:Name="ComposeButton"
+            Grid.Column="5"
+            Margin="2,2,8,2"
+            AutomationProperties.AutomationId="TopBar.Compose"
+            AutomationProperties.Name="New message"
+            Click="OnComposeClick"
+            Style="{StaticResource TitleBarNavButtonStyle}"
+            ToolTipService.ToolTip="New message (C)"
+            Visibility="Collapsed">
+            <FontIcon
+                FontSize="16"
+                Glyph="&#xE70F;" />
+        </Button>
+
+        <StackPanel
+            x:Name="CaptionButtons"
+            Grid.Column="6"
+            Orientation="Horizontal">
+            <Button
+                x:Name="MinimizeButton"
+                AutomationProperties.AutomationId="Minimize"
+                AutomationProperties.Name="Minimize"
+                Click="OnMinimizeClick"
+                Content="&#xE921;"
+                Style="{StaticResource CaptionButtonStyle}" />
+            <Button
+                x:Name="MaximizeButton"
+                AutomationProperties.AutomationId="Maximize"
+                AutomationProperties.Name="Maximize"
+                Click="OnMaximizeClick"
+                Content="&#xE922;"
+                Style="{StaticResource CaptionButtonStyle}" />
+            <Button
+                x:Name="CloseButton"
+                AutomationProperties.AutomationId="Close"
+                AutomationProperties.Name="Close"
+                Click="OnCloseClick"
+                Content="&#xE8BB;"
+                Style="{StaticResource CloseCaptionButtonStyle}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

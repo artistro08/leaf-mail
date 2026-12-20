@@ -1,0 +1,60 @@
+[package]
+name = "mail-core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "mail_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Adds `fixtures::seed` and the `debug_seed` and `debug_panic` ops for tests.
+test-fixtures = []
+
+[dependencies]
+# Sanitizes the HTML of Gmail signatures with an allowlist.
+ammonia = "4.2.6"
+anyrender = "0.16"
+# Draws SVG images (and inline <svg>, turned into images) into the anyrender scene. Re-exports usvg.
+anyrender_svg = { version = "0.17", features = ["image_format_png", "image_format_jpeg", "image_format_gif", "image_format_webp"] }
+anyrender_vello_cpu = "0.20"
+# SHA-256 and random bytes for PKCE, the OAuth state and the photo cache keys. rustls already uses it.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.22"
+data-url = "0.3"
+# Spark's categorizer patterns use look-ahead, which plain regex engines do not support.
+fancy-regex = "0.21.0"
+# Parses mail HTML before litehtml sees it: the size limits, the quoted history and inline SVG.
+html5ever = "0.40"
+# Decodes the raster images of mail.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+keyring = { version = "3", features = ["windows-native"] }
+kurbo = "0.13"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls", "rustls-platform-verifier", "aws-lc-rs"] }
+lol_html = "3"
+mail-parser = { version = "1", features = ["full_encoding"] }
+# The DOM that html5ever builds for `render::dom` and `render::history`.
+markup5ever_rcdom = "0.40"
+# Shapes and measures the text that litehtml lays out, with font fallback.
+# `system` finds the installed Windows fonts.
+parley = { version = "0.14", default-features = false, features = ["system"] }
+peniko = "0.6"
+# HTTP for OAuth, the APIs and the remote images of mail.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "blocking"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+rustls = "0.23"
+rustls-platform-verifier = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+url = "2"
+
+[build-dependencies]
+# Builds the vendored litehtml and gumbo with the C runtime of the Rust target.
+cc = "1"
+
+# Optimizes the dependencies (litehtml, Vello) in debug builds, so Debug UI tests render at a usable speed. The crate
+# itself keeps the default debug settings.
+[profile.dev.package."*"]
+opt-level = 2

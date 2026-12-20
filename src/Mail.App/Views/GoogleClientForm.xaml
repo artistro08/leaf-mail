@@ -1,0 +1,60 @@
+<UserControl
+    x:Class="Mail.App.Views.GoogleClientForm"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel Spacing="12">
+        <!-- State and Help -->
+        <StackPanel Spacing="2">
+            <TextBlock
+                x:Name="StateText"
+                AutomationProperties.AutomationId="GoogleState"
+                AutomationProperties.LiveSetting="Polite"
+                Text="Not set up" />
+            <TextBlock
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="Sign in with Google uses a Google Cloud client that you make once. Then your accounts sign in without an app password, and your contacts and their photos come too."
+                TextWrapping="Wrap" />
+            <HyperlinkButton
+                Padding="0"
+                AutomationProperties.AutomationId="GoogleHelp"
+                Click="OnHelpClick"
+                Content="How to make a Google client"
+                FontSize="12" />
+        </StackPanel>
+
+        <!-- Client -->
+        <TextBox
+            x:Name="ClientIdBox"
+            AutomationProperties.AutomationId="GoogleClientId"
+            Header="Client ID" />
+        <PasswordBox
+            x:Name="SecretBox"
+            AutomationProperties.AutomationId="GoogleClientSecret"
+            Header="Client secret" />
+        <TextBlock
+            x:Name="ErrorText"
+            AutomationProperties.AutomationId="GoogleError"
+            AutomationProperties.LiveSetting="Assertive"
+            FontSize="12"
+            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+
+        <!-- Actions -->
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button
+                x:Name="SaveButton"
+                AutomationProperties.AutomationId="GoogleSave"
+                Click="OnSaveClick"
+                Content="Save" />
+            <Button
+                x:Name="ClearButton"
+                AutomationProperties.AutomationId="GoogleClear"
+                Click="OnClearClick"
+                Content="Clear"
+                IsEnabled="False" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

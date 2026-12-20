@@ -1,0 +1,163 @@
+<UserControl
+    x:Class="Mail.App.Views.SignInPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Mail.App.Views"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel
+            Width="360"
+            Margin="0,48"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="16">
+            <TextBlock
+                x:Name="TitleText"
+                Style="{StaticResource TitleTextBlockStyle}"
+                Text="Sign in to Gmail" />
+
+            <!-- Google: the browser shows the Google page. Off until the Google client is saved. -->
+            <StackPanel Spacing="8">
+                <Button
+                    x:Name="GoogleButton"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.AutomationId="SignInGoogle"
+                    Click="OnGoogleClick"
+                    Content="Sign in with Google"
+                    IsEnabled="False"
+                    Style="{StaticResource AccentButtonStyle}" />
+
+                <!-- Waiting for the browser -->
+                <Grid
+                    x:Name="GoogleWait"
+                    ColumnSpacing="12"
+                    Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <muxc:ProgressRing
+                        x:Name="GoogleRing"
+                        Width="16"
+                        Height="16"
+                        MinWidth="16"
+                        MinHeight="16"
+                        IsActive="False" />
+                    <TextBlock
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="SignInGoogleWaiting"
+                        AutomationProperties.LiveSetting="Polite"
+                        Text="Finish signing in in your browser."
+                        TextWrapping="Wrap" />
+                    <Button
+                        Grid.Column="2"
+                        AutomationProperties.AutomationId="SignInGoogleCancel"
+                        Click="OnGoogleCancelClick"
+                        Content="Cancel" />
+                </Grid>
+
+                <TextBlock
+                    x:Name="GoogleErrorText"
+                    AutomationProperties.AutomationId="SignInGoogleError"
+                    AutomationProperties.LiveSetting="Assertive"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+
+                <!-- Not set up: Add account links to Settings. The first sign-in has no Settings, so it shows the client here. -->
+                <StackPanel x:Name="GoogleHint" Visibility="Collapsed">
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Google sign-in is not set up yet."
+                        TextWrapping="Wrap" />
+                    <HyperlinkButton
+                        x:Name="GoogleSettingsLink"
+                        Padding="0"
+                        AutomationProperties.AutomationId="SignInGoogleSettings"
+                        Click="OnGoogleSettingsClick"
+                        Content="Set up Google sign-in in Settings"
+                        FontSize="12"
+                        Visibility="Collapsed" />
+                </StackPanel>
+                <muxc:Expander
+                    x:Name="GoogleSetup"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    AutomationProperties.AutomationId="SignInGoogleSetup"
+                    Header="Set up Google sign-in"
+                    Visibility="Collapsed">
+                    <local:GoogleClientForm x:Name="GoogleForm" />
+                </muxc:Expander>
+            </StackPanel>
+
+            <!-- Divider: WinUI 2.8 has no divider with a label, so two lines hold the text -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Rectangle
+                    Height="1"
+                    VerticalAlignment="Center"
+                    Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <TextBlock
+                    Grid.Column="1"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="or use an app password" />
+                <Rectangle
+                    Grid.Column="2"
+                    Height="1"
+                    VerticalAlignment="Center"
+                    Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            </Grid>
+
+            <TextBox
+                x:Name="EmailBox"
+                AutomationProperties.AutomationId="SignInEmail"
+                Header="Email"
+                InputScope="EmailSmtpAddress" />
+
+            <PasswordBox
+                x:Name="PasswordBox"
+                AutomationProperties.AutomationId="SignInPassword"
+                Header="App password"
+                KeyDown="OnPasswordKeyDown" />
+
+            <HyperlinkButton
+                Padding="0"
+                Content="Create an app password"
+                NavigateUri="https://myaccount.google.com/apppasswords" />
+
+            <TextBlock
+                x:Name="ErrorText"
+                AutomationProperties.AutomationId="SignInError"
+                AutomationProperties.LiveSetting="Assertive"
+                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <!-- Sign in with Google is the accent button of the page -->
+            <Button
+                x:Name="SignInButton"
+                HorizontalAlignment="Stretch"
+                AutomationProperties.AutomationId="SignInButton"
+                Click="OnSignInClick"
+                Content="Sign in" />
+
+            <!-- A new password or a new account: go back to where the user was -->
+            <HyperlinkButton
+                x:Name="CancelLink"
+                Padding="0"
+                AutomationProperties.AutomationId="SignInCancel"
+                Click="OnCancelClick"
+                Content="Cancel"
+                Visibility="Collapsed" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

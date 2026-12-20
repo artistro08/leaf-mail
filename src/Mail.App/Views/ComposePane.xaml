@@ -1,0 +1,646 @@
+<UserControl
+    x:Class="Mail.App.Views.ComposePane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Mail.App.Views"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <!-- The fields are plain lines on the page, as in Spark: no box, no fill. The dividers mark the rows. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="Transparent" />
+
+                    <!-- The From box looks like the field boxes: no fill and no border in any state. A reply cannot
+                         change From, so the disabled box shows the address as plain text, without the chevron. -->
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundUnfocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushUnfocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundDisabled" Color="Transparent" />
+                    <StaticResource x:Key="ComboBoxForegroundDisabled" ResourceKey="TextFillColorPrimaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="Transparent" />
+
+                    <!-- Light: the same plain fields. Its own copy, so the disabled From text takes the light text brush. -->
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundUnfocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushUnfocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundDisabled" Color="Transparent" />
+                    <StaticResource x:Key="ComboBoxForegroundDisabled" ResourceKey="TextFillColorPrimaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast" />
+            </ResourceDictionary.ThemeDictionaries>
+
+            <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
+                <Setter Property="Width" Value="64" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+
+            <Style
+                x:Key="FieldBoxStyle"
+                BasedOn="{StaticResource DefaultTextBoxStyle}"
+                TargetType="TextBox">
+                <Setter Property="Padding" Value="0,6" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="IsSpellCheckEnabled" Value="False" />
+                <Setter Property="InputScope" Value="EmailSmtpAddress" />
+            </Style>
+
+            <Style x:Key="DividerStyle" TargetType="Rectangle">
+                <Setter Property="Height" Value="1" />
+                <Setter Property="VerticalAlignment" Value="Bottom" />
+                <Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            </Style>
+
+            <!-- The buttons of the header: smaller glyphs than the top bar, as caption buttons -->
+            <Style
+                x:Key="HeaderButtonStyle"
+                BasedOn="{StaticResource TopBarButtonStyle}"
+                TargetType="Button">
+                <Setter Property="FontSize" Value="12" />
+            </Style>
+
+            <!-- Forward Attachment Chips: theme brushes from XAML, so they follow the theme of the window -->
+            <Style x:Key="FileChipStyle" TargetType="Border">
+                <Setter Property="Padding" Value="10,4,4,4" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            </Style>
+            <Style x:Key="FileChipSizeStyle" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header: the kind of message (the subject while minimized), then Minimize or Restore, Pop out and Close.
+             While minimized the header is the whole strip, and a click on the title restores. -->
+        <Grid
+            x:Name="Header"
+            Height="38"
+            Padding="16,0,3,0"
+            ColumnSpacing="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock
+                x:Name="TitleText"
+                VerticalAlignment="Center"
+                AutomationProperties.HeadingLevel="Level1"
+                MaxLines="1"
+                Style="{StaticResource BodyStrongTextBlockStyle}"
+                Tapped="OnTitleTapped"
+                Text="New message"
+                TextTrimming="CharacterEllipsis" />
+            <Button
+                x:Name="MinimizeButton"
+                Grid.Column="1"
+                AutomationProperties.AutomationId="ComposeMinimize"
+                AutomationProperties.Name="Minimize"
+                Click="OnMinimizeClick"
+                Content="&#xE921;"
+                Style="{StaticResource HeaderButtonStyle}"
+                ToolTipService.ToolTip="Minimize" />
+            <Button
+                x:Name="RestoreButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="ComposeRestore"
+                AutomationProperties.Name="Restore"
+                Click="OnRestoreClick"
+                Content="&#xE923;"
+                Style="{StaticResource HeaderButtonStyle}"
+                ToolTipService.ToolTip="Restore"
+                Visibility="Collapsed" />
+            <Button
+                x:Name="PopOutButton"
+                Grid.Column="3"
+                AutomationProperties.AutomationId="ComposePopOut"
+                AutomationProperties.Name="Pop out"
+                Click="OnPopOutClick"
+                Content="&#xE8A7;"
+                Style="{StaticResource HeaderButtonStyle}"
+                ToolTipService.ToolTip="Pop out" />
+            <Button
+                x:Name="CloseButton"
+                Grid.Column="4"
+                AutomationProperties.AutomationId="ComposeClose"
+                AutomationProperties.Name="Close"
+                Click="OnCloseClick"
+                Content="&#xE8BB;"
+                Style="{StaticResource HeaderButtonStyle}"
+                ToolTipService.ToolTip="Close" />
+        </Grid>
+        <!-- /Header -->
+
+        <!-- Error -->
+        <muxc:InfoBar
+            x:Name="ErrorBar"
+            Grid.Row="1"
+            Margin="16,0,16,8"
+            AutomationProperties.AutomationId="ComposeError"
+            Closed="OnErrorClosed"
+            Severity="Error">
+            <muxc:InfoBar.ActionButton>
+                <Button
+                    x:Name="SignInAgainButton"
+                    AutomationProperties.AutomationId="ComposeSignInAgain"
+                    Click="OnSignInAgainClick"
+                    Content="Sign in again"
+                    Visibility="Collapsed" />
+            </muxc:InfoBar.ActionButton>
+        </muxc:InfoBar>
+
+        <!-- Fields: From, To with the Cc/Bcc link, Cc, Bcc and Subject -->
+        <StackPanel
+            x:Name="Fields"
+            Grid.Row="2"
+            Padding="16,0">
+            <!-- From: the same two columns as To and Subject, so its value lines up with theirs -->
+            <Grid MinHeight="40">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="From" />
+                <!-- The account that sends. Only a new message can change it. -->
+                <ComboBox
+                    x:Name="FromBox"
+                    Grid.Column="1"
+                    MinWidth="0"
+                    MinHeight="32"
+                    Padding="0,6"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="ComposeFrom"
+                    AutomationProperties.Name="From"
+                    SelectionChanged="OnFromChanged" />
+                <Rectangle Grid.ColumnSpan="2" Style="{StaticResource DividerStyle}" />
+            </Grid>
+
+            <Grid MinHeight="40">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="To" />
+                <TextBox
+                    x:Name="ToBox"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="ComposeTo"
+                    AutomationProperties.Name="To"
+                    Style="{StaticResource FieldBoxStyle}" />
+                <HyperlinkButton
+                    x:Name="CcBccLink"
+                    Grid.Column="2"
+                    Padding="6,2"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="ComposeCcBccLink"
+                    Click="OnCcBccClick"
+                    Content="Cc/Bcc"
+                    FontSize="12" />
+                <Rectangle Grid.ColumnSpan="3" Style="{StaticResource DividerStyle}" />
+            </Grid>
+
+            <Grid
+                x:Name="CcRow"
+                MinHeight="40"
+                Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Cc" />
+                <TextBox
+                    x:Name="CcBox"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="ComposeCc"
+                    AutomationProperties.Name="Cc"
+                    Style="{StaticResource FieldBoxStyle}" />
+                <Rectangle Grid.ColumnSpan="2" Style="{StaticResource DividerStyle}" />
+            </Grid>
+
+            <Grid
+                x:Name="BccRow"
+                MinHeight="40"
+                Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Bcc" />
+                <TextBox
+                    x:Name="BccBox"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="ComposeBcc"
+                    AutomationProperties.Name="Bcc"
+                    Style="{StaticResource FieldBoxStyle}" />
+                <Rectangle Grid.ColumnSpan="2" Style="{StaticResource DividerStyle}" />
+            </Grid>
+
+            <Grid MinHeight="40">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Subject" />
+                <TextBox
+                    x:Name="SubjectBox"
+                    Grid.Column="1"
+                    AutomationProperties.AutomationId="ComposeSubject"
+                    AutomationProperties.Name="Subject"
+                    InputScope="Default"
+                    IsSpellCheckEnabled="True"
+                    Style="{StaticResource FieldBoxStyle}" />
+                <Rectangle Grid.ColumnSpan="2" Style="{StaticResource DividerStyle}" />
+            </Grid>
+
+            <!-- Format Bar: the formatting of the rich editor, under Subject with the divider of the field
+                 rows. It sits outside the editor, so it stays while the body scrolls. Each button formats the selection,
+                 or the text typed next. See OnFormatClick. -->
+            <Grid MinHeight="40">
+                <ScrollViewer
+                    HorizontalScrollBarVisibility="Hidden"
+                    HorizontalScrollMode="Enabled"
+                    VerticalScrollBarVisibility="Disabled"
+                    VerticalScrollMode="Disabled">
+                    <StackPanel
+                        x:Name="FormatBar"
+                        Padding="0,4"
+                        HorizontalAlignment="Left"
+                        AutomationProperties.AutomationId="ComposeFormatBar"
+                        Orientation="Horizontal"
+                        Spacing="0">
+                        <Button
+                            AutomationProperties.AutomationId="FormatBold"
+                            AutomationProperties.Name="Bold"
+                            Click="OnFormatClick"
+                            Content="&#xE8DD;"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            Tag="bold"
+                            ToolTipService.ToolTip="Bold" />
+                        <Button
+                            AutomationProperties.AutomationId="FormatItalic"
+                            AutomationProperties.Name="Italic"
+                            Click="OnFormatClick"
+                            Content="&#xE8DB;"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            Tag="italic"
+                            ToolTipService.ToolTip="Italic" />
+                        <Button
+                            AutomationProperties.AutomationId="FormatUnderline"
+                            AutomationProperties.Name="Underline"
+                            Click="OnFormatClick"
+                            Content="&#xE8DC;"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            Tag="underline"
+                            ToolTipService.ToolTip="Underline" />
+                        <Button
+                            AutomationProperties.AutomationId="FormatStrikethrough"
+                            AutomationProperties.Name="Strikethrough"
+                            Click="OnFormatClick"
+                            Content="&#xEDE0;"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            Tag="strikethrough"
+                            ToolTipService.ToolTip="Strikethrough" />
+                        <Button
+                            AutomationProperties.AutomationId="FormatBullets"
+                            AutomationProperties.Name="Bulleted list"
+                            Click="OnFormatClick"
+                            Content="&#xE8FD;"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            Tag="bullets"
+                            ToolTipService.ToolTip="Bulleted list" />
+                        <Button
+                            AutomationProperties.AutomationId="FormatNumbers"
+                            AutomationProperties.Name="Numbered list"
+                            Click="OnFormatClick"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            Tag="numbers"
+                            ToolTipService.ToolTip="Numbered list">
+                            <!-- Segoe Fluent Icons has no numbered list glyph, so the button shows "1." in the text font -->
+                            <TextBlock
+                                AutomationProperties.AccessibilityView="Raw"
+                                FontFamily="{ThemeResource ContentControlThemeFontFamily}"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Text="1." />
+                        </Button>
+                        <Button
+                            x:Name="FormatLinkButton"
+                            AutomationProperties.AutomationId="FormatLink"
+                            AutomationProperties.Name="Link"
+                            Content="&#xE71B;"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            ToolTipService.ToolTip="Link">
+                            <Button.Flyout>
+                                <Flyout x:Name="LinkFlyout" Opened="OnLinkFlyoutOpened">
+                                    <TextBox
+                                        x:Name="LinkBox"
+                                        Width="260"
+                                        AutomationProperties.AutomationId="FormatLinkBox"
+                                        AutomationProperties.Name="Link"
+                                        InputScope="Url"
+                                        IsSpellCheckEnabled="False"
+                                        KeyDown="OnLinkBoxKeyDown"
+                                        PlaceholderText="https://" />
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button
+                            AutomationProperties.AutomationId="FormatQuote"
+                            AutomationProperties.Name="Quote"
+                            Click="OnFormatClick"
+                            Content="&#xE9B2;"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            Tag="quote"
+                            ToolTipService.ToolTip="Quote" />
+                        <Button
+                            x:Name="FormatColorButton"
+                            AutomationProperties.AutomationId="FormatColor"
+                            AutomationProperties.Name="Text color"
+                            Click="OnColorClick"
+                            Content="&#xE8D3;"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            ToolTipService.ToolTip="Text color" />
+                        <Button
+                            AutomationProperties.AutomationId="FormatClear"
+                            AutomationProperties.Name="Clear formatting"
+                            Click="OnFormatClick"
+                            Content="&#xE894;"
+                            Style="{StaticResource HeaderButtonStyle}"
+                            Tag="clear"
+                            ToolTipService.ToolTip="Clear formatting" />
+                    </StackPanel>
+                </ScrollViewer>
+                <Rectangle Style="{StaticResource DividerStyle}" />
+            </Grid>
+            <!-- /Format Bar -->
+
+            <!-- Forward Attachments: the files of the forwarded message that go with it. Many chips scroll sideways. -->
+            <ScrollViewer
+                x:Name="ComposeAttachmentsScroller"
+                Margin="0,8,0,0"
+                HorizontalScrollBarVisibility="Auto"
+                HorizontalScrollMode="Auto"
+                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Disabled"
+                Visibility="Collapsed">
+                <StackPanel
+                    x:Name="ComposeAttachments"
+                    Padding="0,0,0,4"
+                    AutomationProperties.AutomationId="ComposeAttachments"
+                    Orientation="Horizontal"
+                    Spacing="8" />
+            </ScrollViewer>
+        </StackPanel>
+        <!-- /Fields -->
+
+        <!-- Suggestions: a native Popup with a ListView under the address field that has the focus. Not an
+             AutoSuggestBox: it puts the pick in place of the whole text, and a field holds a list of addresses. -->
+        <Popup
+            x:Name="SuggestionsPopup"
+            Grid.Row="2"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top">
+            <Border
+                x:Name="SuggestionsBorder"
+                Padding="0,4"
+                Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+                BorderThickness="1"
+                CornerRadius="{ThemeResource OverlayCornerRadius}">
+                <ListView
+                    x:Name="SuggestionsList"
+                    MaxHeight="360"
+                    AutomationProperties.AutomationId="ToSuggestions"
+                    AutomationProperties.Name="Suggestions"
+                    IsItemClickEnabled="True"
+                    IsTabStop="False"
+                    ItemClick="OnSuggestionClick"
+                    SelectionMode="Single" />
+            </Border>
+        </Popup>
+
+        <!-- Body: one scroller under the format bar for the rich editor, the signature with its picker,
+             the "…" button that shows and hides the quote, and the quote, in the order of the sent message. The editor
+             and the quote grow to fit their text and never scroll by themselves, so the whole body scrolls as one page.
+             An edited signature is text at the end of the editor. See KeepCaretInView. -->
+        <ScrollViewer
+            x:Name="BodyScroll"
+            Grid.Row="3"
+            AutomationProperties.AutomationId="ComposeBodyScroll"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="BodyArea">
+                <RichEditBox
+                    x:Name="BodyBox"
+                    MinHeight="120"
+                    Padding="16,12,16,12"
+                    AutomationProperties.AutomationId="ComposeBody"
+                    AutomationProperties.Name="Message"
+                    BorderThickness="0"
+                    IsSpellCheckEnabled="True"
+                    PlaceholderText="Write your message"
+                    PreviewKeyDown="OnBodyPreviewKeyDown"
+                    ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollMode="Disabled"
+                    SelectionFlyout="{x:Null}"
+                    TextWrapping="Wrap" />
+
+                <!-- Signature: the "…" button that hides and shows it, the picker and Edit, then the signature as the mail
+                     shows it: the Gmail HTML on its paper with its pictures, or the plain text. Edit moves it into the body
+                     as text that the user can change. See ShowSignature. -->
+                <StackPanel
+                    x:Name="SignatureArea"
+                    Padding="16,0,16,8"
+                    Spacing="4"
+                    Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            x:Name="SignatureToggle"
+                            Height="24"
+                            Padding="8,0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="ComposeSignatureToggle"
+                            AutomationProperties.Name="Signature"
+                            Click="OnSignatureToggleClick"
+                            Content="&#xE712;"
+                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                            FontSize="12"
+                            ToolTipService.ToolTip="Signature"
+                            Visibility="Collapsed" />
+                        <ComboBox
+                            x:Name="SignaturePicker"
+                            MinWidth="0"
+                            MinHeight="32"
+                            Padding="0,6"
+                            HorizontalAlignment="Left"
+                            AutomationProperties.AutomationId="ComposeSignaturePicker"
+                            AutomationProperties.Name="Signature"
+                            SelectionChanged="OnSignaturePicked"
+                            ToolTipService.ToolTip="Signature" />
+                        <HyperlinkButton
+                            x:Name="SignatureEditButton"
+                            Padding="6,2"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="ComposeSignatureEdit"
+                            Click="OnSignatureEditClick"
+                            Content="Edit"
+                            Visibility="Collapsed" />
+                    </StackPanel>
+
+                    <!-- The signature at its full height, with no scroller of its own: the canvas draws the tiles that the
+                         body scroller shows, as a message does in the reader. An Island, so UI Automation finds the box. -->
+                    <local:Island
+                        x:Name="SignatureBox"
+                        AutomationProperties.AutomationId="ComposeSignatureBox"
+                        Visibility="Collapsed">
+                        <StackPanel
+                            x:Name="SignatureCard"
+                            AutomationProperties.AutomationId="ComposeSignature"
+                            AutomationProperties.Name="Signature">
+                            <Border
+                                x:Name="SignaturePaper"
+                                Padding="12,8"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4" />
+                            <TextBlock
+                                x:Name="SignatureText"
+                                AutomationProperties.AutomationId="ComposeSignatureText"
+                                IsTextSelectionEnabled="True"
+                                SelectionFlyout="{x:Null}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </local:Island>
+                </StackPanel>
+                <!-- /Signature -->
+
+                <Button
+                    x:Name="QuoteToggle"
+                    Height="24"
+                    Margin="16,0,0,8"
+                    Padding="8,0"
+                    AutomationProperties.AutomationId="ComposeQuoteToggle"
+                    AutomationProperties.Name="Show quoted text"
+                    Click="OnQuoteToggleClick"
+                    Content="&#xE712;"
+                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                    FontSize="12"
+                    ToolTipService.ToolTip="Show quoted text"
+                    Visibility="Collapsed" />
+                <TextBox
+                    x:Name="QuoteBox"
+                    Padding="16,0,16,12"
+                    AcceptsReturn="True"
+                    AutomationProperties.AutomationId="ComposeQuote"
+                    AutomationProperties.Name="Quoted text"
+                    BorderThickness="0"
+                    IsSpellCheckEnabled="True"
+                    ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollMode="Disabled"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+            </StackPanel>
+        </ScrollViewer>
+        <!-- /Body -->
+
+        <!-- Footer: Discard and Send at the bottom right -->
+        <Grid x:Name="Footer" Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Send Bar: Discard and Send at the bottom right -->
+            <StackPanel
+                Grid.Column="1"
+                Padding="16,8,16,16"
+                HorizontalAlignment="Right"
+                Orientation="Horizontal"
+                Spacing="8">
+                <TextBlock
+                    x:Name="DraftStatus"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="ComposeDraftStatus"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    Text="Couldn't save the draft."
+                    Visibility="Collapsed" />
+                <Button
+                    x:Name="DiscardButton"
+                    AutomationProperties.AutomationId="DiscardButton"
+                    AutomationProperties.Name="Discard"
+                    Click="OnDiscardClick"
+                    Content="&#xE74D;"
+                    Style="{StaticResource TopBarButtonStyle}"
+                    ToolTipService.ToolTip="Discard" />
+                <Button
+                    x:Name="SendButton"
+                    Height="32"
+                    Padding="12,0"
+                    AutomationProperties.AutomationId="SendButton"
+                    AutomationProperties.Name="Send"
+                    Click="OnSendClick"
+                    Style="{StaticResource AccentButtonStyle}"
+                    ToolTipService.ToolTip="Send (Ctrl+Enter)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE724;" />
+                        <TextBlock Text="Send" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+        <!-- /Footer -->
+    </Grid>
+</UserControl>

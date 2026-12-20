@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- FlaUI Drives The Real Exe -->
+    <PackageReference Include="FlaUI.UIA3" />
+    <PackageReference Include="MSTest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Unit Tests Of The Snooze Parser, The Key Map And The Date Groups -->
+    <Compile Include="..\Mail.App\Views\SnoozeParser.cs" Link="SnoozeParser.cs" />
+    <Compile Include="..\Mail.App\Views\DateBuckets.cs" Link="DateBuckets.cs" />
+    <Compile Include="..\Mail.App\Views\Shortcuts.cs" Link="Shortcuts.cs" />
+    <Compile Include="..\Mail.App\Views\OneTimeCode.cs" Link="OneTimeCode.cs" />
+    <Compile Include="..\Mail.App\Views\MailCode.cs" Link="MailCode.cs" />
+  </ItemGroup>
+</Project>

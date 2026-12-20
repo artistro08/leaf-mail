@@ -1,0 +1,6 @@
+From: Service <anna@service.example>
+Subject: Weekly summary
+X-AMAZON-MAIL-RELAY-TYPE: notification
+Content-Type: text/plain; charset=utf-8
+
+Your summary.

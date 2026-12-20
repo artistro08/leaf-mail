@@ -1,0 +1,21 @@
+From: Sam Sender <sam@example.org>
+To: me@example.com
+Subject: XHTML namespace with no doctype
+Date: Tue, 15 Dec 2026 09:05:00 +0000
+Message-ID: <xhtml-ns-only@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+Hello there
+--alt
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html xmlns=3D"http://www.w3.org/1999/xhtml"><head><meta name=3D"viewport" c=
+ontent=3D"width=3Ddevice-width"><title>T</title></head>
+<body><style>/* small screens <=3D430px */ .a{color:red}</style><p>Hello the=
+re</p></body></html>
+--alt--

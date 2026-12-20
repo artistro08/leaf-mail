@@ -1,0 +1,39 @@
+Leaf Mail includes third-party code.
+
+litehtml
+  Version: upstream master, commit 5906e0baa435ed038dd3a886f73ce47bbda4d1d8 (2026-12-20), after v0.10
+  Source: https://github.com/litehtml/litehtml
+  License: BSD 3-Clause, see core/vendor/litehtml-next/LICENSE
+  Location: core/vendor/litehtml-next (core/vendor/litehtml holds the previous v0.10 copy, no longer built)
+
+gumbo (the HTML parser that litehtml carries)
+  Version: 0.14.1, as vendored by litehtml
+  Source: https://codeberg.org/gumbo-parser/gumbo-parser, as vendored by litehtml
+  License: Apache License 2.0, see core/vendor/litehtml-next/src/gumbo/LICENSE
+  Location: core/vendor/litehtml-next/src/gumbo
+
+Local changes to litehtml (each marked "Leaf Mail patch" in the source)
+  src/table.cpp: colspan is clamped to 1..100 and rowspan to 1..1000 (upstream allows 1000 and 4096).
+  include/litehtml/document_container.h, src/el_text.cpp: a begin_text_element() hook on the container, which
+  el_text::draw calls around its draw_text calls, so the container knows the text element of each piece of text.
+  include/litehtml/document_container.h, src/render_item.cpp: a check_layout_budget() hook on the container, called
+  at the start of render_item::render and of update_intrinsic_size, so a layout that runs too long can stop.
+  include/litehtml/string_id.h, include/litehtml/css_properties.h, include/litehtml/font_description.h,
+  src/style.cpp, src/css_properties.cpp: the letter-spacing property, passed to the container with the font.
+  include/litehtml/html_tag.h, src/html_tag.cpp, src/el_div.cpp, src/el_font.cpp, src/el_para.cpp, src/el_table.cpp,
+  src/el_td.cpp, src/el_tr.cpp: presentational hints given as CSS text (bgcolor, align, valign, background, <font>)
+  are kept with the other hints, so they survive a media change (a resize across a breakpoint).
+  include/litehtml/master_css.h, src/html_tag.cpp: tables no longer reset text-align in standards mode; a table
+  resets only a text-align it inherits from a legacy align, as Chrome does.
+  src/render_block_context.cpp: the legacy align of <center> and of div, td, th, tr and row groups with an align
+  attribute also aligns narrower block children through nested blocks and over non-auto margins, as Chrome's
+  -webkit-center does. The vertical-align of a table cell of block content counts the floats inside its child
+  blocks, so they stay inside the cell.
+  src/render_inline_context.cpp: floats in a table cell of inline content move with its vertical-align. A long word
+  that overflow-wrap or word-break splits is measured line by line (a galloping search), not as all the rest of the
+  word for every line, which was quadratic.
+  src/render_table.cpp: a table that shrinks to its content still grows to its min-width.
+  src/table.cpp: an auto-width table with percentage columns is as wide as the percentages need to fit the
+  max-content width of the columns, up to the available width.
+  include/litehtml/background.h, src/background.cpp: a background layer carries the text color of its element, so
+  dark colors can pair a background with its text.

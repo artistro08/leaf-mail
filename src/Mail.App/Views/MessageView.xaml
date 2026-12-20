@@ -1,0 +1,321 @@
+<UserControl
+    x:Class="Mail.App.Views.MessageView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Mail.App.Views"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls">
+
+    <UserControl.Resources>
+        <!-- The size on an attachment chip -->
+        <Style x:Key="ChipSizeStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+    </UserControl.Resources>
+
+    <!-- Card: one card for the collapsed and the open message. An Island, so UI Automation sees it. The content starts
+         20 in (19 and the 1 px border), on the avatar edge of the list rows (PageEdge.Avatar). -->
+    <local:Island
+        x:Name="Card"
+        Padding="19"
+        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+        BorderThickness="1"
+        CornerRadius="8">
+        <!-- Collapsed: one line with the sender, the snippet and the time. The button fills the card over its padding,
+             so all of the card takes the click. -->
+        <Button
+            x:Name="CollapsedLine"
+            Margin="-19"
+            Padding="19,12"
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch"
+            Background="Transparent"
+            BorderThickness="0"
+            Click="OnExpandClick"
+            CornerRadius="7"
+            FocusVisualMargin="0">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- Avatar, in the ring of its account as on the list rows. See ShowRing. The ring sits 4 out of
+                     the avatar on each side, so the avatar stays on the text edge and the row keeps its height. -->
+                <Grid>
+                    <local:Island
+                        x:Name="CollapsedAvatar"
+                        Width="32"
+                        Height="32"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        CornerRadius="16">
+                        <TextBlock
+                            x:Name="CollapsedInitials"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="White" />
+                    </local:Island>
+                    <local:Island
+                        x:Name="CollapsedRing"
+                        Margin="-4"
+                        Width="40"
+                        Height="40"
+                        BorderThickness="2"
+                        CornerRadius="20"
+                        Visibility="Collapsed" />
+                </Grid>
+                <TextBlock
+                    x:Name="CollapsedSender"
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                <TextBlock
+                    x:Name="CollapsedSnippet"
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    MaxLines="1"
+                    TextTrimming="CharacterEllipsis" />
+                <!-- Reactions: the emoji and counts of the chips, so a collapsed message shows them too -->
+                <TextBlock
+                    x:Name="CollapsedReactions"
+                    Grid.Column="3"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Visibility="Collapsed" />
+                <TextBlock
+                    x:Name="CollapsedTime"
+                    Grid.Column="4"
+                    VerticalAlignment="Center"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Grid>
+        </Button>
+        <!-- /Collapsed -->
+
+        <!-- Expanded: the header, the images notice, the paper and the attachments, 10 apart. Each part has its own top
+             margin, as the StackPanel spacing also puts space before a collapsed part. -->
+        <StackPanel
+            x:Name="Expanded"
+            Visibility="Collapsed">
+            <!-- Header: a click on it, Enter or Space collapses the message. A control, so it takes the keyboard
+                 focus. The grid is clear, so its empty space takes the click too. -->
+            <local:MessageHeader
+                x:Name="Header"
+                HorizontalContentAlignment="Stretch"
+                IsTabStop="True"
+                KeyDown="OnHeaderKeyDown"
+                PointerPressed="OnHeaderPointerPressed"
+                PointerReleased="OnHeaderPointerReleased"
+                UseSystemFocusVisuals="True">
+                <Grid Background="Transparent" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <!-- Avatar, in the ring of its account as on the list rows. See ShowRing. The ring sits 4 out of
+                     the avatar on each side, so the avatar stays on the text edge and the row keeps its height. -->
+                    <Grid x:Name="AvatarBox">
+                        <local:Island
+                            x:Name="Avatar"
+                            Width="32"
+                            Height="32"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            CornerRadius="16">
+                            <TextBlock
+                                x:Name="Initials"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AccessibilityView="Raw"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="White" />
+                        </local:Island>
+                        <local:Island
+                            x:Name="AvatarRing"
+                            Margin="-4"
+                            Width="40"
+                            Height="40"
+                            BorderThickness="2"
+                            CornerRadius="20"
+                            Visibility="Collapsed" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock
+                            x:Name="SenderText"
+                            HorizontalAlignment="Left"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            x:Name="RecipientsText"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            MaxLines="1"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock
+                        x:Name="TimeText"
+                        Grid.Column="2"
+                        VerticalAlignment="Top"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+            </local:MessageHeader>
+            <!-- /Header -->
+
+            <!-- Remote Images -->
+            <Grid
+                x:Name="ImagesBar"
+                Margin="0,10,0,0"
+                Padding="12,6,6,6"
+                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                ColumnSpacing="12"
+                CornerRadius="8"
+                Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <FontIcon
+                    FontSize="14"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Glyph="&#xE91B;" />
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    FontSize="13"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Images from the web are hidden to protect your privacy."
+                    TextWrapping="Wrap" />
+                <Button
+                    Grid.Column="2"
+                    AutomationProperties.AutomationId="ShowImagesButton"
+                    Click="OnShowImagesClick"
+                    Content="Show images" />
+            </Grid>
+
+            <!-- Cut Notice: the mail was too long for the renderer, and its text was cut -->
+            <TextBlock
+                x:Name="CutNotice"
+                Margin="0,10,0,0"
+                FontSize="13"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="This message was too long to show in full."
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <!-- Body: the paper of HTML mail, or the text of plain-text mail -->
+            <Grid x:Name="Body" Margin="0,10,0,0">
+                <!-- Paper: the color that the core gives, white or the dark paper. Clear until the mail opens, so
+                     nothing flashes white in the dark theme. The card draws the edge, so the paper has none. -->
+                <Border
+                    x:Name="Paper"
+                    Padding="20,16"
+                    Background="Transparent"
+                    CornerRadius="4"
+                    Visibility="Collapsed" />
+
+                <!-- Loading: Spark's ring while the body renders, 100 under the top of the paper -->
+                <muxc:ProgressRing
+                    x:Name="MailLoading"
+                    Width="46"
+                    Height="46"
+                    Margin="0,100,0,100"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    AutomationProperties.Name="Loading"
+                    IsActive="False"
+                    Visibility="Collapsed" />
+
+                <!-- Plain Text: the app font and the theme colors on the card, with no paper. -->
+                <RichTextBlock
+                    x:Name="PlainText"
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    IsTextSelectionEnabled="True"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+            </Grid>
+
+            <!-- Attachments -->
+            <ScrollViewer
+                x:Name="AttachmentScroller"
+                Margin="0,10,0,0"
+                HorizontalScrollBarVisibility="Auto"
+                HorizontalScrollMode="Auto"
+                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Disabled"
+                Visibility="Collapsed">
+                <StackPanel
+                    x:Name="AttachmentList"
+                    Orientation="Horizontal"
+                    Spacing="8" />
+            </ScrollViewer>
+
+            <!-- Reactions: a chip for each emoji of the Gmail reactions, then the reaction button -->
+            <StackPanel
+                x:Name="ReactionRow"
+                Margin="0,10,0,0"
+                Orientation="Horizontal"
+                Spacing="8"
+                Visibility="Collapsed">
+                <!-- An Island, so UI Automation sees the list (a StackPanel has no automation element) -->
+                <local:Island x:Name="ReactionListBox">
+                    <StackPanel
+                        x:Name="ReactionList"
+                        Orientation="Horizontal"
+                        Spacing="8" />
+                </local:Island>
+                <Button
+                    x:Name="ReactButton"
+                    Padding="8,4"
+                    AutomationProperties.Name="Reaction"
+                    Click="OnReactClick"
+                    ToolTipService.ToolTip="Reaction"
+                    Visibility="Collapsed">
+                    <FontIcon FontSize="16" Glyph="&#xE76E;" />
+                </Button>
+            </StackPanel>
+
+            <!-- History: Spark's gray "…" under the body when quoted history hides -->
+            <Button
+                x:Name="HistoryButton"
+                Width="32"
+                Height="20"
+                Margin="0,10,0,0"
+                Padding="0"
+                HorizontalAlignment="Left"
+                AutomationProperties.Name="History"
+                Background="Transparent"
+                BorderThickness="0"
+                Click="OnHistoryClick"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                ToolTipService.ToolTip="History"
+                Visibility="Collapsed">
+                <FontIcon FontSize="16" Glyph="&#xE712;" />
+                <Button.Resources>
+                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="TextFillColorSecondaryBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                    <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                </Button.Resources>
+            </Button>
+        </StackPanel>
+        <!-- /Expanded -->
+    </local:Island>
+    <!-- /Card -->
+</UserControl>

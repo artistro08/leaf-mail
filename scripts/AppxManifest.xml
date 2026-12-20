@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The MSIX Manifest Of Leaf Mail: scripts/Build-Msix.ps1 fills in the Publisher (from the signing certificate) and the
+     Version. LeafMail Is The Name Of The Resource Map In resources.pri, So The Identity Name Must Stay LeafMail -->
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+    xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+    xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap desktop desktop6 com rescap">
+
+    <Identity Name="LeafMail" Publisher="$PUBLISHER$" Version="$VERSION$" ProcessorArchitecture="x64" />
+
+    <!-- Package Properties: no write virtualization, so the package and a copy without a package share
+         %LOCALAPPDATA%\Mail, and the package can remove the Run value and URL key of that copy -->
+    <Properties>
+        <DisplayName>Leaf Mail</DisplayName>
+        <PublisherDisplayName>Devin Green</PublisherDisplayName>
+        <Logo>Assets\StoreLogo.png</Logo>
+        <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+        <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+    </Properties>
+
+    <!-- Frameworks: WinUI 2.8, and the Windows App SDK runtime of the Microsoft.WindowsAppSDK.Runtime package. WinUI 2.8
+         goes first: both declare classes such as Microsoft.UI.Xaml.Controls.Primitives.CommandBarFlyoutCommandBar, and
+         the WinUI 3 copy of the runtime fails on a system XAML thread (RPC_E_WRONG_THREAD) -->
+    <Dependencies>
+        <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.26100.0" />
+        <PackageDependency Name="Microsoft.UI.Xaml.2.8" MinVersion="8.2501.31001.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+        <PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.5.1.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+    </Dependencies>
+
+    <Resources>
+        <Resource Language="en-us" />
+    </Resources>
+
+    <Capabilities>
+        <Capability Name="internetClient" />
+        <rescap:Capability Name="runFullTrust" />
+        <rescap:Capability Name="unvirtualizedResources" />
+    </Capabilities>
+
+    <Applications>
+        <Application Id="App" Executable="LeafMail.exe" EntryPoint="Windows.FullTrustApplication">
+            <uap:VisualElements
+                DisplayName="Leaf Mail"
+                Description="Leaf Mail"
+                BackgroundColor="transparent"
+                Square150x150Logo="Assets\Square150x150Logo.png"
+                Square44x44Logo="Assets\Square44x44Logo.png" />
+
+            <Extensions>
+                <!-- URL Scheme: the page after the Google sign-in brings the app forward with leaf-mail: -->
+                <uap:Extension Category="windows.protocol">
+                    <uap:Protocol Name="leaf-mail">
+                        <uap:DisplayName>Leaf Mail</uap:DisplayName>
+                    </uap:Protocol>
+                </uap:Extension>
+
+                <!-- Start At Sign-In: StartupKey turns it on or off from the Settings switch -->
+                <desktop:Extension Category="windows.startupTask">
+                    <desktop:StartupTask TaskId="LeafMailStartup" Enabled="false" DisplayName="Leaf Mail" />
+                </desktop:Extension>
+
+                <!-- Notifications: a click after the app quit starts it through this COM class, with the argument the
+                     Windows App SDK looks for -->
+                <desktop:Extension Category="windows.toastNotificationActivation">
+                    <desktop:ToastNotificationActivation ToastActivatorCLSID="D9557D94-5363-497A-88AD-508D9853458A" />
+                </desktop:Extension>
+                <com:Extension Category="windows.comServer">
+                    <com:ComServer>
+                        <com:ExeServer Executable="LeafMail.exe" DisplayName="Leaf Mail" Arguments="----AppNotificationActivated:">
+                            <com:Class Id="D9557D94-5363-497A-88AD-508D9853458A" />
+                        </com:ExeServer>
+                    </com:ComServer>
+                </com:Extension>
+            </Extensions>
+        </Application>
+    </Applications>
+</Package>

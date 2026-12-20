@@ -1,0 +1,7 @@
+From: Org <org@example.com>
+Subject: Meeting
+Content-Type: text/calendar; method=REQUEST; charset=utf-8
+
+BEGIN:VCALENDAR
+METHOD:REQUEST
+END:VCALENDAR

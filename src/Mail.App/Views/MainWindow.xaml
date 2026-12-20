@@ -1,0 +1,502 @@
+<UserControl
+    x:Class="Mail.App.Views.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Mail.App.Views"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls">
+
+    <!-- The window draws the Mica through DWM, so nothing here paints a background. See XamlWindow. -->
+    <!-- An Island, not a plain Grid, so the test build can show the focus status on it -->
+    <local:Island x:Name="RootGrid" AutomationProperties.AutomationId="Main.Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- A screen reader names the title bar after the app, as the page title is over the list -->
+        <local:TitleBar
+            x:Name="AppTitleBar"
+            AutomationProperties.AutomationId="TitleBar"
+            AutomationProperties.Name="Leaf Mail" />
+
+        <!-- Search: in the middle of the title bar, over a hole in its drag row -->
+        <AutoSuggestBox
+            x:Name="SearchBox"
+            Width="360"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            AutomationProperties.AutomationId="Main.Search"
+            AutomationProperties.Name="Search mail"
+            GotFocus="OnSearchGotFocus"
+            PlaceholderText="Search"
+            QueryIcon="Find"
+            QuerySubmitted="OnSearchSubmitted"
+            TextChanged="OnSearchTextChanged"
+            UpdateTextOnSelect="False"
+            Visibility="Collapsed">
+            <!-- Suggestion: the keyword, then what it finds -->
+            <AutoSuggestBox.ItemTemplate>
+                <DataTemplate x:DataType="local:SearchSuggestion">
+                    <StackPanel Padding="0,6">
+                        <TextBlock Text="{x:Bind Text}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="{x:Bind Detail}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DataTemplate>
+            </AutoSuggestBox.ItemTemplate>
+        </AutoSuggestBox>
+
+        <!-- Sign-in -->
+        <Frame x:Name="Body" Grid.Row="1" />
+
+        <!-- Mail: the views on the left, then the list and the reader on the layer of the content. The pane takes the
+             Auto mode of Windows: open in a wide window, a compact icon rail in a narrower one. The menu button of the
+             title bar opens and closes it. -->
+        <muxc:NavigationView
+            x:Name="Nav"
+            Grid.Row="1"
+            AlwaysShowHeader="False"
+            IsBackButtonVisible="Collapsed"
+            IsPaneToggleButtonVisible="False"
+            IsSettingsVisible="False"
+            IsTitleBarAutoPaddingEnabled="False"
+            OpenPaneLength="240"
+            PaneDisplayMode="Auto"
+            SelectionChanged="OnNavSelectionChanged"
+            Visibility="Collapsed">
+            <!-- Lightweight styling: the island draws the content surface, so the content area of the pane draws none.
+                 The active item shows the default pill of NavigationView. -->
+            <muxc:NavigationView.Resources>
+                <ResourceDictionary>
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+                    <!-- Compact items, so every account shows without a scroll at the default window size -->
+                    <x:Double x:Key="NavigationViewItemOnLeftMinHeight">32</x:Double>
+                </ResourceDictionary>
+            </muxc:NavigationView.Resources>
+            <muxc:NavigationView.FooterMenuItems>
+                <!-- Account Button: the rail shows only the views, as Spark does, so the accounts are in a menu here.
+                     The pane also lists them while it is open. See ShowAccountItems. -->
+                <muxc:NavigationViewItem
+                    x:Name="AccountMenuItem"
+                    AutomationProperties.AutomationId="NavAccountMenu"
+                    AutomationProperties.Name="Accounts"
+                    Content="Accounts"
+                    SelectsOnInvoked="False"
+                    Tag="accountmenu"
+                    ToolTipService.ToolTip="Accounts"
+                    Visibility="Collapsed">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE77B;" />
+                    </muxc:NavigationViewItem.Icon>
+                    <FlyoutBase.AttachedFlyout>
+                        <MenuFlyout x:Name="AccountMenu" Placement="RightEdgeAlignedBottom" />
+                    </FlyoutBase.AttachedFlyout>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem
+                    AutomationProperties.AutomationId="NavSettings"
+                    Content="Settings"
+                    Tag="settings">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE713;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+            </muxc:NavigationView.FooterMenuItems>
+
+            <!-- Island: the raised surface of the content, as in Messages. The sidebar stays outside it. -->
+            <local:Island
+                x:Name="IslandHost"
+                Margin="0,0,8,8"
+                AutomationProperties.AutomationId="Main.Island"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <local:Island.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </local:Island.RowDefinitions>
+
+                <!-- Reconnect: a Google account lost its sign-in. Its mail stops, and the other accounts keep working. -->
+                <muxc:InfoBar
+                    x:Name="ReconnectBar"
+                    Margin="12,12,12,0"
+                    AutomationProperties.AutomationId="ReconnectBar"
+                    IsClosable="False"
+                    IsOpen="True"
+                    Severity="Warning"
+                    Visibility="Collapsed">
+                    <muxc:InfoBar.ActionButton>
+                        <Button
+                            x:Name="ReconnectButton"
+                            AutomationProperties.AutomationId="ReconnectButton"
+                            Click="OnReconnectClick"
+                            Content="Reconnect" />
+                    </muxc:InfoBar.ActionButton>
+                </muxc:InfoBar>
+
+                <Grid x:Name="MailArea" Grid.Row="1">
+                    <!-- Row 0: the room of the thread actions, which the compose dock keeps free -->
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="56" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <!-- The list column follows the island width. See ShowListWidth. -->
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="ListColumn" Width="362" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <local:MailListView x:Name="MailList" Grid.RowSpan="2" />
+
+                    <!-- Reader Column: the divider, from the top of the island to the bottom. Only the split view
+                         shows it. -->
+                    <local:Island
+                        x:Name="ReaderColumn"
+                        Grid.RowSpan="2"
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="Main.ReaderColumn"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                        BorderThickness="1,0,0,0" />
+
+                    <!-- Splitter: drag it with the left button, or press Left or Right while it has the focus, to size
+                         the list. A custom handle, as WinUI 2.8 has no splitter. UI Automation sees a slider with the width. Its hit area is on the reader side,
+                         so the scroll bar of the list stays free, and 8 wide, so it ends before the message cards start
+                         (PageEdge.Box). The 1 x 19 line shows on hover, as in Spark. See OnSplitter*. -->
+                    <local:ListSplitter
+                        x:Name="Splitter"
+                        Canvas.ZIndex="1"
+                        Grid.RowSpan="2"
+                        Grid.Column="1"
+                        Width="8"
+                        HorizontalAlignment="Left"
+                        AutomationProperties.AutomationId="Main.Splitter"
+                        AutomationProperties.Name="Resize the list"
+                        Background="Transparent"
+                        GotFocus="OnSplitterHover"
+                        HorizontalContentAlignment="Stretch"
+                        IsTabStop="True"
+                        KeyDown="OnSplitterKeyDown"
+                        LostFocus="OnSplitterHover"
+                        PointerCanceled="OnSplitterReleased"
+                        PointerCaptureLost="OnSplitterReleased"
+                        PointerEntered="OnSplitterEntered"
+                        PointerExited="OnSplitterExited"
+                        PointerMoved="OnSplitterMoved"
+                        PointerPressed="OnSplitterPressed"
+                        PointerReleased="OnSplitterReleased"
+                        UseSystemFocusVisuals="True"
+                        VerticalContentAlignment="Stretch">
+                        <Grid Background="Transparent">
+                            <Rectangle
+                                x:Name="SplitterLine"
+                                Width="1"
+                                Height="19"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Fill="{ThemeResource ControlStrongFillColorDefaultBrush}"
+                                Opacity="0" />
+                        </Grid>
+                    </local:ListSplitter>
+
+                    <!-- Top Bar, right part: the actions of the open thread, over the top right of the reader, on the
+                         first line of the subject. The reader keeps their width free (Reader.SetActionsWidth). New
+                         message is in the title bar. The view mode is in Settings. -->
+                    <Grid
+                        x:Name="TopBarActions"
+                        Canvas.ZIndex="1"
+                        Grid.Column="1"
+                        Grid.RowSpan="2"
+                        Padding="8,9,12,12"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top">
+                        <StackPanel
+                            x:Name="ThreadActions"
+                            HorizontalAlignment="Right"
+                            Orientation="Horizontal"
+                            SizeChanged="OnThreadActionsSizeChanged"
+                            Spacing="2"
+                            Visibility="Collapsed">
+                            <!-- Preview Actions: a Gatekeeper preview is read-only, with only Accept and Block -->
+                            <StackPanel
+                                x:Name="PreviewActions"
+                                Orientation="Horizontal"
+                                Spacing="2"
+                                Visibility="Collapsed">
+                                <Button
+                                    AutomationProperties.AutomationId="TopBar.Accept"
+                                    AutomationProperties.Name="Accept sender"
+                                    Click="OnPreviewAcceptClick"
+                                    Content="&#xE8FB;"
+                                    Style="{StaticResource TopBarButtonStyle}"
+                                    ToolTipService.ToolTip="Accept sender" />
+                                <Button
+                                    AutomationProperties.AutomationId="TopBar.Block"
+                                    AutomationProperties.Name="Block sender"
+                                    Click="OnPreviewBlockClick"
+                                    Content="&#xE8F8;"
+                                    Style="{StaticResource TopBarButtonStyle}"
+                                    ToolTipService.ToolTip="Block sender" />
+                            </StackPanel>
+                            <StackPanel
+                                x:Name="ReplyActions"
+                                Orientation="Horizontal"
+                                Spacing="2">
+                                <Button
+                                    AutomationProperties.AutomationId="TopBar.Reply"
+                                    AutomationProperties.Name="Reply"
+                                    Click="OnReplyClick"
+                                    Content="&#xE8CA;"
+                                    Style="{StaticResource TopBarButtonStyle}"
+                                    Tag="reply"
+                                    ToolTipService.ToolTip="Reply (R)" />
+                                <Button
+                                    AutomationProperties.AutomationId="TopBar.ReplyAll"
+                                    AutomationProperties.Name="Reply all"
+                                    Click="OnReplyClick"
+                                    Content="&#xE8C2;"
+                                    Style="{StaticResource TopBarButtonStyle}"
+                                    Tag="reply_all"
+                                    ToolTipService.ToolTip="Reply all (A)" />
+                                <Button
+                                    AutomationProperties.AutomationId="TopBar.Forward"
+                                    AutomationProperties.Name="Forward"
+                                    Click="OnReplyClick"
+                                    Content="&#xE89C;"
+                                    Style="{StaticResource TopBarButtonStyle}"
+                                    Tag="forward"
+                                    ToolTipService.ToolTip="Forward (F)" />
+                                <Rectangle
+                                    x:Name="ReplyDivider"
+                                    Width="1"
+                                    Height="20"
+                                    Margin="6,0"
+                                    VerticalAlignment="Center"
+                                    Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            </StackPanel>
+                            <StackPanel
+                                x:Name="TriageActions"
+                                Orientation="Horizontal"
+                                Spacing="2">
+                                <Button
+                                    x:Name="DoneButton"
+                                    AutomationProperties.AutomationId="TopBar.Done"
+                                    Click="OnThreadActionClick"
+                                    Style="{StaticResource TopBarButtonStyle}"
+                                    Tag="archive" />
+                                <Button
+                                    x:Name="PinButton"
+                                    AutomationProperties.AutomationId="TopBar.Pin"
+                                    Click="OnThreadActionClick"
+                                    Style="{StaticResource TopBarButtonStyle}"
+                                    Tag="pin" />
+                                <Button
+                                    x:Name="SnoozeButton"
+                                    AutomationProperties.AutomationId="TopBar.Snooze"
+                                    AutomationProperties.Name="Snooze"
+                                    Click="OnThreadActionClick"
+                                    Content="&#xE823;"
+                                    Style="{StaticResource TopBarButtonStyle}"
+                                    Tag="snooze"
+                                    ToolTipService.ToolTip="Snooze (B)" />
+                                <Button
+                                    x:Name="TrashButton"
+                                    AutomationProperties.AutomationId="TopBar.Trash"
+                                    AutomationProperties.Name="Delete"
+                                    Click="OnThreadActionClick"
+                                    Content="&#xE74D;"
+                                    Style="{StaticResource TopBarButtonStyle}"
+                                    Tag="trash"
+                                    ToolTipService.ToolTip="Delete (Del)" />
+                            </StackPanel>
+                            <Button
+                                x:Name="SpamButton"
+                                AutomationProperties.AutomationId="TopBar.Spam"
+                                Click="OnSpamClick"
+                                Style="{StaticResource TopBarButtonStyle}" />
+
+                            <!-- Dark Toggle: the sun shows original colors, the moon dark colors, for the whole
+                                 conversation. Only while a message can switch. -->
+                            <Button
+                                x:Name="DarkToggleButton"
+                                AutomationProperties.AutomationId="TopBar.DarkToggle"
+                                Click="OnDarkToggleClick"
+                                Style="{StaticResource TopBarButtonStyle}"
+                                Visibility="Collapsed" />
+                            <Button
+                                x:Name="MoreButton"
+                                AutomationProperties.AutomationId="TopBar.More"
+                                AutomationProperties.Name="More actions"
+                                Click="OnMoreClick"
+                                Content="&#xE712;"
+                                Style="{StaticResource TopBarButtonStyle}"
+                                ToolTipService.ToolTip="More actions" />
+                        </StackPanel>
+                    </Grid>
+                    <!-- /Top Bar -->
+
+                    <!-- Reader Area: the empty state or the open conversation, from the top of the island. On a thread
+                         page it takes the full island and the AutomationId Page.Thread. -->
+                    <local:Island
+                        x:Name="ReaderArea"
+                        Grid.RowSpan="2"
+                        Grid.Column="1"
+                        Margin="1,0,0,0">
+                        <Grid x:Name="ReaderHost">
+                            <StackPanel
+                                x:Name="ReaderEmpty"
+                                Margin="0,0,0,96"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="12">
+                                <FontIcon
+                                    FontSize="48"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Glyph="&#xE715;" />
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="Select a conversation" />
+                            </StackPanel>
+                            <local:ReaderPane x:Name="Reader" Visibility="Collapsed" />
+                        </Grid>
+                    </local:Island>
+                    <!-- /Reader Area -->
+
+
+                    <!-- Compose Dock: new mail and answers, at the bottom right, 16 px in. It never covers the top bar,
+                         and in the split view it stays in the reader column, so the thread under it stays in view. The
+                         surface of the undo toast, raised by a shadow that the code sets, as XAML cannot set
+                         Translation. The strip of a minimized draft is 320 x 40. The surface stroke of Windows draws the border, so the
+                         edge shows also where the shadow does not render. See ShowDock. -->
+                    <local:Island
+                        x:Name="ComposeDock"
+                        Canvas.ZIndex="2"
+                        Grid.RowSpan="2"
+                        Grid.ColumnSpan="2"
+                        Margin="0,0,16,16"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        AutomationProperties.AutomationId="ComposeDock"
+                        Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                        BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Visibility="Collapsed">
+                        <local:ComposePane x:Name="Composer" />
+                    </local:Island>
+                    <!-- /Compose Dock -->
+
+                    <!-- Undo Toast: one at a time, at the bottom of the island. With the dock open, in the free part
+                         at the left of the dock, else over the dock. See ShowToastPlace. The border and the shadow of
+                         the dock show its edge in light and dark. -->
+                    <local:Island
+                        x:Name="UndoToast"
+                        Canvas.ZIndex="3"
+                        Grid.RowSpan="2"
+                        Grid.ColumnSpan="2"
+                        MinWidth="280"
+                        Margin="0,0,0,20"
+                        Padding="16,6,6,6"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Bottom"
+                        AutomationProperties.AutomationId="UndoToast"
+                        AutomationProperties.LiveSetting="Polite"
+                        Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                        BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Send Countdown: the time left to undo a send, as a ring with the seconds in it -->
+                        <Grid
+                            x:Name="UndoCountdownBox"
+                            Width="22"
+                            Height="22"
+                            Margin="0,0,12,0"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed">
+                            <muxc:ProgressRing
+                                x:Name="UndoCountdown"
+                                Width="22"
+                                Height="22"
+                                MinWidth="22"
+                                MinHeight="22"
+                                AutomationProperties.AutomationId="UndoCountdown"
+                                IsActive="True"
+                                IsIndeterminate="False"
+                                Maximum="1000" />
+                            <TextBlock
+                                x:Name="UndoSeconds"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AccessibilityView="Raw"
+                                FontSize="10" />
+                        </Grid>
+                        <!-- /Send Countdown -->
+
+                        <TextBlock
+                            x:Name="UndoText"
+                            Grid.Column="1"
+                            MinHeight="32"
+                            Padding="0,6"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw" />
+                        <Rectangle
+                            x:Name="UndoDivider"
+                            Grid.Column="2"
+                            Width="1"
+                            Height="20"
+                            Margin="12,0"
+                            VerticalAlignment="Center"
+                            Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            Visibility="Collapsed" />
+                        <Button
+                            x:Name="UndoButton"
+                            Grid.Column="3"
+                            AutomationProperties.AutomationId="UndoButton"
+                            AutomationProperties.Name="Undo"
+                            Click="OnUndoClick"
+                            Content="Undo" />
+                    </local:Island>
+                    <!-- /Undo Toast -->
+                </Grid>
+
+                <local:SettingsPage
+                    x:Name="SettingsArea"
+                    Grid.Row="1"
+                    Visibility="Collapsed" />
+            </local:Island>
+            <!-- /Island -->
+        </muxc:NavigationView>
+
+        <!-- Command Bar Anchor: the bar hangs under it, centered on the window. See PlaceCommandAnchor. -->
+        <Border
+            x:Name="CommandAnchor"
+            Grid.RowSpan="2"
+            Width="640"
+            Height="1"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            IsHitTestVisible="False" />
+
+        <!-- Command Bar Dim: over the whole window, title bar included, while the command bar is open. It comes and goes
+             at once with the bar, and the light dismiss of the bar closes it on a click here. -->
+        <local:Island
+            x:Name="CommandDim"
+            Grid.RowSpan="2"
+            AutomationProperties.AutomationId="CommandBar.Dim"
+            AutomationProperties.Name="Command bar backdrop"
+            Background="{ThemeResource SmokeFillColorDefaultBrush}"
+            Visibility="Collapsed" />
+    </local:Island>
+</UserControl>

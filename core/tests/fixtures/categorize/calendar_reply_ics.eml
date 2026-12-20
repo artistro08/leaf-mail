@@ -1,0 +1,16 @@
+From: Ann Example <ann@example.com>
+Subject: Accepted: Planning
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=utf-8
+
+Ann accepted.
+--b
+Content-Type: application/octet-stream; name="reply.ics"
+Content-Disposition: attachment; filename="reply.ics"
+
+BEGIN:VCALENDAR
+METHOD:REPLY
+END:VCALENDAR
+--b--

@@ -1,0 +1,16 @@
+From: shop@example.com
+Subject: Receipt
+Content-Type: multipart/related; boundary="rel"
+
+--rel
+Content-Type: text/html; charset=utf-8
+
+<p>Hello <img src="cid:logo1"></p>
+--rel
+Content-Type: image/png
+Content-ID: <logo1>
+Content-Disposition: inline
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgo=
+--rel--

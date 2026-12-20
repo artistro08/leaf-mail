@@ -1,0 +1,3 @@
+[build]
+# Caps parallel rustc jobs, so a full dependency build fits in the memory of a 16 GB PC.
+jobs = 4

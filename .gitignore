@@ -1,0 +1,8 @@
+target/
+bin/
+obj/
+TestResults/
+artifacts/
+.superpowers/
+*.user
+.vs/

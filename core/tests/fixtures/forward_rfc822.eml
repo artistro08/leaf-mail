@@ -1,0 +1,36 @@
+From: Ann Fwd <ann@example.org>
+To: me@example.com
+Subject: Fwd: Quarter report
+Date: Wed, 16 Dec 2026 10:00:00 +0000
+Message-ID: <forward_rfc822@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: text/plain; charset=utf-8
+
+See the attached mail.
+--outer
+Content-Type: message/rfc822; name="Quarter report.eml"
+Content-Disposition: attachment; filename="Quarter report.eml"
+
+From: Bo <bo@example.org>
+To: ann@example.org
+Subject: Quarter report
+Date: Mon, 14 Dec 2026 09:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="inner"
+
+--inner
+Content-Type: text/plain; charset=utf-8
+
+The report is attached.
+--inner
+Content-Type: application/pdf; name="report.pdf"
+Content-Disposition: attachment; filename="report.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKMSAwIG9iaiA8PCA+PiBlbmRvYmoKJSVFT0YK
+--inner--
+
+--outer--

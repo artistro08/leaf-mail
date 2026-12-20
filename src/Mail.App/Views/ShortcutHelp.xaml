@@ -1,0 +1,41 @@
+<UserControl
+    x:Class="Mail.App.Views.ShortcutHelp"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Mail.App.Views">
+
+    <!-- Shortcut List: the keys, then what they do -->
+    <ListView
+        x:Name="Rows"
+        AutomationProperties.Name="Keyboard shortcuts"
+        SelectionMode="None">
+        <!-- A StackPanel shows every row at once (27 rows), so screen readers and the tests reach each one -->
+        <ListView.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel />
+            </ItemsPanelTemplate>
+        </ListView.ItemsPanel>
+        <ListView.ItemTemplate>
+            <DataTemplate x:DataType="local:ShortcutRow">
+                <!-- The key column fits the widest keys, "Alt+Left or Backspace" -->
+                <Grid Padding="0,4" ColumnSpacing="24">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="200" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <!-- Keys: each key on its own cap, as in the command bar. The caps carry the keys as their name. -->
+                    <ContentControl
+                        VerticalAlignment="Center"
+                        Content="{x:Bind local:CommandBar.Caps(Keys)}"
+                        IsTabStop="False" />
+                    <TextBlock
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Text="{x:Bind Text}"
+                        TextWrapping="Wrap" />
+                </Grid>
+            </DataTemplate>
+        </ListView.ItemTemplate>
+    </ListView>
+    <!-- /Shortcut List -->
+</UserControl>
