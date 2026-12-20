@@ -2967,6 +2967,84 @@ mod tests {
         assert!(doc.height_px() <= 41, "height {}", doc.height_px());
     }
 
+    /// A blocked image in a narrow box keeps the size of the image, so its line stays one line high.
+    #[test]
+    fn blocked_image_keeps_its_box() {
+        let r = Renderer::new().unwrap();
+        let eml = concat!(
+            "Content-Type: text/html; charset=utf-8\r\n\r\n",
+            r#"<body style="margin:0;word-wrap:break-word"><p style="margin:0;font-size:14px;line-height:18px">"#,
+            r#"<span style="width:12px;display:inline-block"><img width="12" height="11" "#,
+            r#"src="https://t.example/icon.png" alt="github-icon-icon" style="width:auto;max-width:100%;display:block">"#,
+            r#"</span> owner/repo</p></body>"#,
+        );
+        let html = prepare::to_html(&crate::mime::parse(eml.as_bytes()), false).html;
+        let doc = RenderedDoc::new(&r, &html, 300.0, 1.0, false, false).unwrap();
+        assert!(doc.height_px() <= 24, "height {} {html}", doc.height_px());
+    }
+
+    /// A blocked image takes the size that its attributes and styles give, as the loaded image would.
+    #[test]
+    fn blocked_image_takes_its_own_size() {
+        let r = Renderer::new().unwrap();
+        let height = |body: &str| {
+            let eml = format!(
+                "Content-Type: text/html; charset=utf-8\r\n\r\n<body style=\"margin:0\">{body}</body>"
+            );
+            let html = prepare::to_html(&crate::mime::parse(eml.as_bytes()), false).html;
+            RenderedDoc::new(&r, &html, 600.0, 1.0, false, false)
+                .unwrap()
+                .height_px()
+        };
+        let h = height(concat!(
+            "<style>.logo{width:120px;height:40px;display:block}</style>",
+            r#"<img class="logo" src="https://t.example/l.png" width="10" height="10" alt="Logo">"#,
+        ));
+        assert!((40..=41).contains(&h), "style sheet size: height {h}");
+        let h = height(
+            r#"<img src="https://t.example/a.jpg" width="600" height="200" alt="A" style="width:auto;height:auto;display:block">"#,
+        );
+        assert!((200..=201).contains(&h), "auto size: height {h}");
+        let h = height(
+            r#"<img src="https://t.example/a.jpg" width="600" height="200" alt="A" style="width:300px;height:auto;display:block">"#,
+        );
+        assert!((100..=101).contains(&h), "scaled: height {h}");
+    }
+
+    /// A blocked image paints a gray box, which Copy image and Save image skip: it is not the image.
+    #[test]
+    fn blocked_image_paints_gray_and_copies_nothing() {
+        let r = Renderer::new().unwrap();
+        let eml = concat!(
+            "Content-Type: text/html; charset=utf-8\r\n\r\n",
+            r#"<body style="margin:0;background:#fff"><img src="https://t.example/a.png" width="100" height="50" "#,
+            r#"alt="A" style="display:block"></body>"#,
+        );
+        let html = prepare::to_html(&crate::mime::parse(eml.as_bytes()), false).html;
+        let doc = RenderedDoc::new(&r, &html, 300.0, 1.0, false, false).unwrap();
+        assert!(doc.image_png(50.0, 25.0).is_none());
+        let tile = whole_tile(&doc);
+        let px = |x: usize, y: usize| {
+            let at = (y * doc.width_px() as usize + x) * 4;
+            tile[at..at + 3].to_vec()
+        };
+        assert_ne!(px(50, 25), vec![255, 255, 255], "no gray inside the box");
+        assert_eq!(px(150, 25), vec![255, 255, 255], "gray outside the box");
+        // Dark mode keeps the gray, so the box shows on dark paper too.
+        let dark = RenderedDoc::new(&r, &html, 300.0, 1.0, false, true).unwrap();
+        let tile = whole_tile(&dark);
+        let at = |x: usize, y: usize| {
+            let at = (y * dark.width_px() as usize + x) * 4;
+            u32::from(tile[at]) + u32::from(tile[at + 1]) + u32::from(tile[at + 2])
+        };
+        assert!(
+            at(50, 25) > at(150, 25) + 30,
+            "gray {} paper {}",
+            at(50, 25),
+            at(150, 25)
+        );
+    }
+
     /// A `visibility:hidden` box far down the page adds no height.
     #[test]
     fn hidden_boxes_add_no_height() {

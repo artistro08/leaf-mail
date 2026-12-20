@@ -10,6 +10,7 @@ use lol_html::{RewriteStrSettings, element, rewrite_str, text};
 
 use mail_parser::html_to_text;
 
+use super::lite::BLOCKED_SCHEME;
 use crate::mime::{Inline, Parsed};
 
 /// Elements that load content or run code. The rewriter removes them with their content.
@@ -44,6 +45,32 @@ pub fn to_html(p: &Parsed, show_images: bool) -> Prepared {
     }
 }
 
+/// The longest side in pixels that a blocked image with one side known guesses for the other side.
+const PLACEHOLDER_SIDE: u32 = 24;
+
+/// The size of the placeholder of a blocked image of which `width` or `height` is known: the image's own size, else
+/// a size of the same shape that a browser would guess for a small image.
+fn placeholder_size(width: Option<u32>, height: Option<u32>) -> Option<(u32, u32)> {
+    match (width, height) {
+        (Some(w), Some(h)) => Some((w, h)),
+        (Some(w), None) => Some((w, w.min(PLACEHOLDER_SIDE))),
+        (None, Some(h)) => Some((h.min(PLACEHOLDER_SIDE), h)),
+        (None, None) => None,
+    }
+}
+
+/// True for the alt text of an emoji or a symbol drawn as an image: a few characters, none of them a letter or a digit.
+fn is_glyph(alt: &str) -> bool {
+    !alt.is_empty() && alt.chars().count() <= 8 && !alt.chars().any(char::is_alphanumeric)
+}
+
+/// The URL of the placeholder of a blocked remote image of `width` x `height` CSS px. The renderer sizes the image
+/// with it and paints a see-through gray over its box, or nothing when the placeholder is not `visible`.
+fn placeholder(width: u32, height: u32, visible: bool) -> String {
+    let clear = if visible { "" } else { ":clear" };
+    format!("{BLOCKED_SCHEME}{width}x{height}{clear}")
+}
+
 /// [`to_html`] without the doctype step: the doctype of the sender stays.
 pub(crate) fn rewrite(p: &Parsed, show_images: bool) -> Prepared {
     let source = match (&p.html, &p.text) {
@@ -72,18 +99,76 @@ pub(crate) fn rewrite(p: &Parsed, show_images: bool) -> Prepared {
             }
             Ok(())
         }))
-        // A blocked remote image shows its alt text, so it does not keep an empty box in the layout.
+        // A blocked remote image with a size shows a gray placeholder of that size, so the layout stays as it is with
+        // the image. A tracking pixel keeps its space, but shows no gray. Without a size, as in a browser, the image
+        // shows its alt text. A zero-size image, and an image with no size and no alt text, show nothing. An emoji or
+        // a symbol drawn as an image always shows its alt text, the character.
         .append_element_content_handler(element!("img", |el| {
             let src = el.get_attribute("src").unwrap_or_default();
-            if !show_images && is_remote(&src) {
-                urls.remote.set(true);
-                // The attribute value keeps its entities, so only the tag brackets need escapes.
-                let alt = el.get_attribute("alt").unwrap_or_default();
-                el.replace(
-                    &alt.replace('<', "&lt;").replace('>', "&gt;"),
-                    ContentType::Html,
-                );
+            // Only this handler writes a placeholder URL, never the mail.
+            if src
+                .trim_start()
+                .to_ascii_lowercase()
+                .starts_with(BLOCKED_SCHEME)
+            {
+                el.remove_attribute("src");
+                return Ok(());
             }
+            if show_images || !is_remote(&src) {
+                return Ok(());
+            }
+            urls.remote.set(true);
+            let alt = el.get_attribute("alt").unwrap_or_default();
+            let alt = alt.trim();
+            // The attribute value keeps its entities, so only the tag brackets need escapes.
+            let alt_html = alt.replace('<', "&lt;").replace('>', "&gt;");
+            if is_glyph(html_to_text(alt).trim()) {
+                el.replace(&alt_html, ContentType::Html);
+                return Ok(());
+            }
+            // A size in pixels, from the style first as in a browser: its last declaration wins. A percent or an em
+            // size is not one.
+            let style = el.get_attribute("style").unwrap_or_default();
+            let declared = |name: &str| {
+                style.rsplit(';').find_map(|declaration| {
+                    let (property, value) = declaration.split_once(':')?;
+                    property
+                        .trim()
+                        .eq_ignore_ascii_case(name)
+                        .then(|| value.split('!').next().unwrap_or_default().to_owned())
+                })
+            };
+            let pixels = |value: String| {
+                value
+                    .trim()
+                    .trim_end_matches("px")
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .map(|v| v.round() as u32)
+            };
+            let attribute = |name: &str| el.get_attribute(name).and_then(pixels);
+            let styled = |name: &str| declared(name).and_then(pixels);
+            let (width, height) = (
+                styled("width").or_else(|| attribute("width")),
+                styled("height").or_else(|| attribute("height")),
+            );
+            if width == Some(0) || height == Some(0) {
+                el.remove();
+                return Ok(());
+            }
+            // With both attributes, they are the size of the image, and the styles scale it as they would the image.
+            let size = match (attribute("width"), attribute("height")) {
+                (Some(w), Some(h)) => Some((w, h)),
+                _ => placeholder_size(width, height),
+            };
+            let Some((w, h)) = size else {
+                el.replace(&alt_html, ContentType::Html);
+                return Ok(());
+            };
+            // A box of a pixel or two (a tracking pixel or a spacer line) shows no gray.
+            let visible = w > 2 && h > 2;
+            el.set_attribute("src", &placeholder(w, h, visible))?;
             Ok(())
         }))
         .append_element_content_handler(element!("*", |el| {
@@ -94,6 +179,8 @@ pub(crate) fn rewrite(p: &Parsed, show_images: bool) -> Prepared {
                 let kept = match name.as_str() {
                     n if n.starts_with("on") => None,
                     "action" | "formaction" => None,
+                    // The placeholder of a blocked image, which the img handler wrote.
+                    "src" if tag == "img" && value.starts_with(BLOCKED_SCHEME) => continue,
                     "src" | "background" | "poster" => urls.image(&value),
                     "href" | "xlink:href" if !matches!(tag.as_str(), "a" | "area") => {
                         urls.image(&value)
@@ -443,18 +530,71 @@ mod tests {
     }
 
     #[test]
-    fn prepare_replaces_blocked_image_with_alt_text() {
+    fn prepare_replaces_blocked_image_with_placeholder() {
         let p = html(
             r#"<p>a<img src="https://t.example/p.gif" alt="Logo &amp; <b>" width="600" height="200">b</p>"#,
         );
         let blocked = to_html(&p, false);
         assert!(blocked.has_remote_images);
-        assert!(!blocked.html.contains("<img"), "{}", blocked.html);
+        assert!(!blocked.html.contains("t.example"), "{}", blocked.html);
+        let logo = placeholder(600, 200, true);
         assert!(
-            blocked.html.contains("aLogo &amp; &lt;b&gt;b"),
+            blocked.html.contains(&format!(r#"<img src="{logo}""#)),
             "{}",
             blocked.html
         );
+
+        let blocked = |img: &str| to_html(&html(img), false).html;
+        for pixel in [
+            r#"<img src="https://t.example/o.gif" width="0" height="0">"#,
+            r#"<img src="https://t.example/o.gif" width="1" height="0">"#,
+            r#"<img src="https://t.example/o.gif" alt="">"#,
+        ] {
+            assert!(!blocked(pixel).contains("<img"), "{}", blocked(pixel));
+        }
+        let cases = [
+            (r#"width="600" height="300" alt="""#, (600, 300, true)),
+            (r#"width="600" height="2" alt="""#, (600, 2, false)),
+            (r#"width="1" height="1""#, (1, 1, false)),
+            (r#"width="600" height="300""#, (600, 300, true)),
+            (
+                r#"alt="A" style="width:120px;height:40px !important""#,
+                (120, 40, true),
+            ),
+            (r#"width="600.0" height="200" alt="A""#, (600, 200, true)),
+            (
+                r#"alt="A" style="width:100%;width:120px;height:40px""#,
+                (120, 40, true),
+            ),
+            (r#"width="12" alt="icon""#, (12, 12, true)),
+            (r#"width="600" alt="Hero""#, (600, PLACEHOLDER_SIDE, true)),
+            (r#"height="40" alt="A""#, (PLACEHOLDER_SIDE, 40, true)),
+            (r#"alt="Icon" style="height:20px""#, (20, 20, true)),
+            (
+                r#"width="600" height="200" alt="A" style="width:120px;height:40px !important""#,
+                (600, 200, true),
+            ),
+        ];
+        for (attributes, (w, h, visible)) in cases {
+            let out = blocked(&format!(
+                r#"<img src="https://t.example/a.png" {attributes}>"#
+            ));
+            assert!(
+                out.contains(&placeholder(w, h, visible)),
+                "{attributes}: {out}"
+            );
+        }
+        // Without a size, the image shows its alt text, as in a browser.
+        for attributes in [
+            r#"alt="Sale &amp; more" style="width:100%;max-width:600px""#,
+            r#"alt="Sale &amp; more" width="100%""#,
+            r#"alt="Sale &amp; more" style="height:1.2em""#,
+        ] {
+            let out = blocked(&format!(
+                r#"<p>x<img src="https://t.example/a.png" {attributes}>y</p>"#
+            ));
+            assert!(out.contains("xSale &amp; morey"), "{attributes}: {out}");
+        }
 
         let shown = to_html(&p, true);
         assert!(
@@ -462,6 +602,39 @@ mod tests {
             "{}",
             shown.html
         );
+    }
+
+    /// A blocked emoji image shows its character. Mail cannot write a placeholder URL itself.
+    #[test]
+    fn blocked_emoji_shows_its_character_and_mail_cannot_fake_placeholders() {
+        let emoji = to_html(
+            &html(
+                r#"<p>Thanks <img src="https://t.example/e.png" alt="😀" style="height:1.2em"></p>"#,
+            ),
+            false,
+        );
+        assert!(emoji.html.contains("Thanks 😀"), "{}", emoji.html);
+        let entity = to_html(
+            &html(
+                r#"<p>Hi <img src="https://t.example/e.png" alt="&#128512;" width="20" height="20"></p>"#,
+            ),
+            false,
+        );
+        assert!(entity.html.contains("Hi &#128512;"), "{}", entity.html);
+        for show in [false, true] {
+            let fake = to_html(
+                &html(concat!(
+                    r#"<img src="leaf-blocked:10000x10000"><img src=" LEAF-BLOCKED:9x9">"#,
+                    r#"<div style="background:url(leaf-blocked:5x5)" background="leaf-blocked:5x5">x</div>"#,
+                )),
+                show,
+            );
+            assert!(
+                !fake.html.to_lowercase().contains("leaf-blocked"),
+                "{}",
+                fake.html
+            );
+        }
     }
 
     #[test]

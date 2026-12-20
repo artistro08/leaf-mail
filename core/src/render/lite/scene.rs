@@ -133,6 +133,7 @@ impl Drawing {
                     clip,
                     color,
                     text,
+                    fixed,
                     ..
                 } => {
                     // Whole device pixels, as the vello path paints them: see `snap_to_pixels`.
@@ -141,7 +142,7 @@ impl Drawing {
                     open(&mut out, shape, clip);
                     out.u8(FILL);
                     out.rect(shape.rect());
-                    out.color(back(*color, *text));
+                    out.color(if *fixed { *color } else { back(*color, *text) });
                     close(&mut out, shape, clip);
                 }
                 Op::Gradient {

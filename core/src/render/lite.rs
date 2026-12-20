@@ -50,6 +50,33 @@ const GZIP: [u8; 2] = [0x1f, 0x8b];
 /// The largest raster of one SVG image in device pixels: 16 megapixels. A larger SVG draws scaled down to it.
 const MAX_SVG_RASTER: u64 = 16_000_000;
 
+/// The URL scheme of a blocked remote image, which `prepare` writes: `leaf-blocked:<width>x<height>`, with `:clear`
+/// at the end for an image that keeps its space but shows no gray. Layout gives the image that size, like a loaded
+/// image, and paint fills its box with [`BLOCKED_GRAY`].
+pub(crate) const BLOCKED_SCHEME: &str = "leaf-blocked:";
+
+/// The longest side in CSS px that a blocked image's size may give.
+const MAX_BLOCKED_SIDE: u32 = 10_000;
+
+/// The see-through gray of a blocked image, so it shows on light and dark mail alike.
+const BLOCKED_GRAY: Color = Color::from_rgba8(128, 128, 128, 51);
+
+/// The size in CSS px of a blocked image's URL, and true when it shows gray. `None` for any other URL.
+fn blocked(src: &str) -> Option<(f32, f32, bool)> {
+    let rest = src.strip_prefix(BLOCKED_SCHEME)?;
+    let (size, visible) = match rest.strip_suffix(":clear") {
+        Some(size) => (size, false),
+        None => (rest, true),
+    };
+    let (w, h) = size.split_once('x')?;
+    let side = |v: &str| {
+        v.parse::<u32>()
+            .ok()
+            .map(|v| v.min(MAX_BLOCKED_SIDE) as f32)
+    };
+    Some((side(w)?, side(h)?, visible))
+}
+
 /// The raster pixels that one mail may still decode, shared with the SVG parser. See [`MAX_MAIL_PIXELS`].
 pub(crate) type Budget = Arc<AtomicU64>;
 
@@ -568,6 +595,8 @@ pub(crate) enum Op {
         root: bool,
         /// The text color of the element that paints it, which its dark color pairs with.
         text: Color,
+        /// True to keep `color` in dark mode: the gray of a blocked image.
+        fixed: bool,
     },
     Gradient {
         shape: RoundedRect,
@@ -1040,6 +1069,9 @@ unsafe extern "C" fn cb_image_size(
     let (w, h) = guard(ctx, |host| {
         // SAFETY: litehtml passes a C string.
         let src = unsafe { str_of(src) };
+        if let Some((w, h, _)) = blocked(&src) {
+            return (w, h);
+        }
         host.load(&src);
         host.picture(&src).map_or((0.0, 0.0), |p| p.size())
     });
@@ -1054,6 +1086,21 @@ unsafe extern "C" fn cb_draw_image(ctx: *mut c_void, layer: *const LhLayer, url:
     guard(ctx, |host| {
         // SAFETY: litehtml passes a valid layer and a C string.
         let ((shape, clip, layer), url) = unsafe { (layer_shape(layer), str_of(url)) };
+        if let Some((_, _, visible)) = blocked(&url) {
+            if visible {
+                let area = shape.rect().intersect(clip);
+                let fill = Op::Fill {
+                    shape,
+                    clip,
+                    color: BLOCKED_GRAY,
+                    root: false,
+                    text: color(layer.text_color),
+                    fixed: true,
+                };
+                host.paint(fill, area);
+            }
+            return;
+        }
         let Some(picture) = host.picture(&url) else {
             return;
         };
@@ -1101,6 +1148,7 @@ unsafe extern "C" fn cb_fill(ctx: *mut c_void, layer: *const LhLayer, c: LhColor
                 color,
                 root,
                 text,
+                fixed: false,
             });
             return;
         }
@@ -1116,6 +1164,7 @@ unsafe extern "C" fn cb_fill(ctx: *mut c_void, layer: *const LhLayer, c: LhColor
                 color,
                 root,
                 text,
+                fixed: false,
             },
             area,
         );
@@ -1405,19 +1454,14 @@ impl Drawing {
                     clip,
                     color,
                     text,
+                    fixed,
                     ..
                 } => {
                     if overlaps(shape.rect(), view) {
                         let shape = &snap_to_pixels(shape, scale);
+                        let color = if *fixed { *color } else { back(*color, *text) };
                         clipped(scene, t, shape, snap_rect(*clip, scale), |scene| {
-                            scene.fill(
-                                Fill::NonZero,
-                                t,
-                                back(*color, *text),
-                                None,
-                                shape,
-                                AntiAliasing::Enabled,
-                            );
+                            scene.fill(Fill::NonZero, t, color, None, shape, AntiAliasing::Enabled);
                         });
                     }
                 }
