@@ -1765,7 +1765,8 @@ impl Account {
             .ok_or_else(|| Error::NotFound("The message is not downloaded yet.".into()))
     }
 
-    /// Gives the messages of a thread in the folder of the row `id`, and marks them read. Spam stays unread:
+    /// Gives the messages of a thread in the folder of the row `id`, and marks them read. A row in Trash gives the
+    /// deleted messages of the thread, any other row the rest. Spam stays unread:
     /// the sync does not take flags from Spam, so a local read mark would not last. With `peek`, nothing changes and
     /// remote images stay blocked, so a new sender cannot learn that the mail was seen.
     pub(crate) fn thread(
@@ -1774,23 +1775,29 @@ impl Account {
         id: Option<MessageId>,
         peek: bool,
     ) -> Result<Value> {
-        let mailbox = {
+        // A row in Trash opens its deleted messages only, any other row the rest, as in Gmail.
+        let (mailbox, trashed) = {
             let store = lock(&self.shared.store);
             match id {
-                Some(id) => store.location(id)?.map_or(Mailbox::All, |l| l.0),
-                None => Mailbox::All,
+                Some(id) => (
+                    store.location(id)?.map_or(Mailbox::All, |l| l.0),
+                    store.any_trashed(&[id])?,
+                ),
+                None => (Mailbox::All, false),
             }
         };
-        let rows = lock(&self.shared.store).thread(thread_id, mailbox)?;
+        let rows = lock(&self.shared.store).reader_thread(thread_id, mailbox, trashed)?;
         if rows.is_empty() {
             return Err(Error::NotFound(format!("thread {thread_id} not found")));
         }
-        let images =
-            if peek || lock(&self.shared.store).images_blocked(thread_id, mailbox, unix_now())? {
-                "block"
-            } else {
-                "allow"
-            };
+        let images = if peek
+            || trashed
+            || lock(&self.shared.store).images_blocked(thread_id, mailbox, unix_now())?
+        {
+            "block"
+        } else {
+            "allow"
+        };
         let account = self.number();
         let mut parsed_rows = Vec::with_capacity(rows.len());
         let mut fetch = true;

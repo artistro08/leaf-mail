@@ -2087,10 +2087,36 @@ impl Store {
     /// Returns the messages of a thread in `mailbox`, oldest first. A reply that Gmail put in Spam does not
     /// show in the thread of the inbox, and the other way around.
     pub fn thread(&self, thread_id: i64, mailbox: Mailbox) -> Result<Vec<MessageRow>> {
+        self.thread_where(thread_id, mailbox, "TRUE")
+    }
+
+    /// Returns the messages of a thread that the reader shows, as Gmail does: with `trashed`, only the ones in Trash,
+    /// else only the ones out of it, so a deleted old message leaves the thread of the inbox.
+    pub fn reader_thread(
+        &self,
+        thread_id: i64,
+        mailbox: Mailbox,
+        trashed: bool,
+    ) -> Result<Vec<MessageRow>> {
+        let trash = has_label("\\Trash");
+        let extra = if trashed {
+            trash
+        } else {
+            format!("NOT {trash}")
+        };
+        self.thread_where(thread_id, mailbox, &extra)
+    }
+
+    fn thread_where(
+        &self,
+        thread_id: i64,
+        mailbox: Mailbox,
+        extra: &str,
+    ) -> Result<Vec<MessageRow>> {
         let sql = format!(
             "SELECT m.id, m.gm_msgid, m.from_name, m.from_address, m.to_json, m.cc_json, m.date,
                     m.subject, NOT {SEEN}, m.has_attachments, m.snippet, m.message_id_header
-             FROM messages m WHERE m.gm_thrid = ?1 AND m.mailbox = ?2 AND NOT {}
+             FROM messages m WHERE m.gm_thrid = ?1 AND m.mailbox = ?2 AND NOT {} AND {extra}
              ORDER BY m.date, m.id",
             is_draft("m")
         );
@@ -2380,7 +2406,7 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Returns true when the remote images of a thread must not load at once: the thread is in Spam, in Trash,
+    /// Returns true when the remote images of a thread must not load at once: the thread is in Spam, all in Trash,
     /// in New Senders, has the user label `Blocked`, or comes from a blocked sender.
     pub fn images_blocked(&self, thread_id: i64, mailbox: Mailbox, now: i64) -> Result<bool> {
         if mailbox == Mailbox::Spam {
@@ -2388,11 +2414,12 @@ impl Store {
         }
         let trash = has_label("\\Trash");
         let blocked = has_label("Blocked");
+        // Trash counts only when the whole thread is in it: one deleted old message keeps the images of the rest.
         let held: bool = self.conn.query_row(
             &format!(
                 "SELECT EXISTS (SELECT 1 FROM messages m LEFT JOIN senders s ON s.address = m.from_address
-                 WHERE m.gm_thrid = ?1 AND m.mailbox = ?2
-                 AND ({trash} OR {blocked} OR COALESCE(s.blocked, 0)))"
+                 WHERE m.gm_thrid = ?1 AND m.mailbox = ?2 AND ({blocked} OR COALESCE(s.blocked, 0)))
+                 OR NOT EXISTS (SELECT 1 FROM messages m WHERE m.gm_thrid = ?1 AND m.mailbox = ?2 AND NOT {trash})"
             ),
             params![thread_id, mailbox.as_str()],
             |r| r.get(0),
@@ -2474,6 +2501,10 @@ impl Store {
             ),
         };
         let x_draft = is_draft("x");
+        // The count is of the messages the reader shows for the row: in Trash or out of it, as the row.
+        let x_trash =
+            "EXISTS (SELECT 1 FROM labels xt WHERE xt.msg_id = x.id AND xt.label = '\\Trash')";
+        let m_trash = has_label("\\Trash");
         let sql = format!(
             "SELECT * FROM (
                  SELECT m.id, m.gm_thrid, m.from_name, m.from_address, m.subject, m.snippet, m.date,
@@ -2481,7 +2512,7 @@ impl Store {
                         COALESCE(s.category_override, m.category), m.snoozed_until, m.has_attachments,
                         MAX(1, (SELECT COUNT(*) FROM messages x
                          WHERE x.gm_thrid = m.gm_thrid AND x.mailbox = m.mailbox AND NOT {x_draft}
-                         AND x.category <> 'reaction')),
+                         AND x.category <> 'reaction' AND {x_trash} = {m_trash})),
                         EXISTS (SELECT 1 FROM messages x JOIN labels l ON l.msg_id = x.id
                          WHERE x.gm_thrid = m.gm_thrid AND x.mailbox = 'all' AND l.label = '\\Inbox'),
                         m.to_json, m.gm_msgid,
@@ -3108,6 +3139,47 @@ mod tests {
             .map(|s| s.thread_id)
             .collect();
         assert_eq!(found, [1]);
+    }
+
+    /// The reader shows a thread without its deleted messages, and Trash shows only those.
+    #[test]
+    fn reader_thread_splits_trash() {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .upsert_message(&msg(1, 1, 1, &["\\Trash"], 100, "friend"))
+            .unwrap();
+        store
+            .upsert_message(&msg(2, 1, 2, &["\\Inbox"], 200, "friend"))
+            .unwrap();
+        let ids = |trashed| -> Vec<MessageId> {
+            store
+                .reader_thread(1, Mailbox::All, trashed)
+                .unwrap()
+                .iter()
+                .map(|r| r.id)
+                .collect()
+        };
+        assert_eq!(ids(false).len(), 1);
+        assert_eq!(ids(true).len(), 1);
+        assert_ne!(ids(false), ids(true));
+        // The list counts the same messages.
+        assert_eq!(store.list(&View::Smart, NOW).unwrap()[0].thread_count, 1);
+    }
+
+    /// One deleted old message of a thread in the inbox keeps the images of the thread on. A thread all in Trash has
+    /// them off.
+    #[test]
+    fn one_trashed_message_keeps_thread_images() {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .upsert_message(&msg(1, 1, 1, &["\\Trash"], 100, "friend"))
+            .unwrap();
+        assert!(store.images_blocked(1, Mailbox::All, NOW).unwrap());
+
+        store
+            .upsert_message(&msg(2, 1, 2, &["\\Inbox"], 200, "friend"))
+            .unwrap();
+        assert!(!store.images_blocked(1, Mailbox::All, NOW).unwrap());
     }
 
     /// A thread with new mail of a known sender and of a held one notifies once, for the newer mail.
