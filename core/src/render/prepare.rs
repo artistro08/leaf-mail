@@ -436,7 +436,7 @@ pub(crate) fn plain_to_html(text: &str) -> String {
 }
 
 /// Escapes the HTML special characters of a text.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

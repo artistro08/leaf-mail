@@ -10,6 +10,7 @@ pub mod imap;
 pub mod mime;
 pub mod model;
 mod oauth;
+pub mod pdf;
 mod people;
 mod photos;
 pub mod render;

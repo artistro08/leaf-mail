@@ -27,7 +27,7 @@ namespace Mail.App.UITests.Driver;
 /// while <see cref="GrantSettingsScope"/> is false.</item>
 /// <item><c>GET /gravatar/&lt;hash&gt;</c>: an SVG for <c>bob@example.com</c>, a 404 for the addresses of
 /// <see cref="NoPhoto"/>, a PNG for any other address.</item>
-/// <item><c>GET /img/&lt;name&gt;</c>: a PNG.</item>
+/// <item><c>GET /img/&lt;name&gt;</c>: a PNG, or <see cref="AnimatedGif"/> for a name that ends in <c>.gif</c>.</item>
 /// <item>A TLS handshake: the log gets <c>TLS</c>, and the connection closes.</item>
 /// </list>
 /// </remarks>
@@ -137,6 +137,9 @@ public sealed class FakeGoogle : IDisposable
 
     // A 64 x 64 PNG with a diagonal blend, so a photo reads as a picture in a screenshot. A target is dark gray with a
     // magenta square over its middle half.
+    // An 8 x 8 GIF of two frames, red then green, 200 ms a frame, looping.
+    private const string AnimatedGif = "R0lGODlhCAAIAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAACAAIAAAIDwABCBxIsKDBgwgTKkwYEAAh+QQBFAABACwAAAAACAAIAIEAoAAAAAAAAAAAAAAIDwABCBxIsKDBgwgTKkwYEAA7";
+
     private static byte[] Png(int size = 64, bool target = false)
     {
         using var raw  = new MemoryStream();
@@ -308,6 +311,7 @@ public sealed class FakeGoogle : IDisposable
             ("GET", _) when BigSvg.Any(email => path == "/gravatar/" + Sha256(email)) => (200, "image/svg+xml", Encoding.UTF8.GetBytes(
                 """<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="#3c3c3c"/><rect x="128" y="128" width="256" height="256" fill="#ff00ff"/></svg>"""), null),
             ("GET", _) when BigPhoto.Any(email => path == "/gravatar/" + Sha256(email)) => (200, "image/png", Png(512, target: true), null),
+            ("GET", _) when path.StartsWith("/img/", StringComparison.Ordinal) && path.EndsWith(".gif", StringComparison.Ordinal) => (200, "image/gif", Convert.FromBase64String(AnimatedGif), null),
             ("GET", _) when path.StartsWith("/gravatar/", StringComparison.Ordinal) || path.StartsWith("/img/", StringComparison.Ordinal) => (200, "image/png", Png(), null),
             _ => (404, "text/plain", [], null),
         };

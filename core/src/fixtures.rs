@@ -814,12 +814,14 @@ pub fn seed_v8(store: &Store, now: i64) -> Result<()> {
 
 /// Writes "Late image" of Dana Post (UID 91) in the first account: a line of text, then an image of the fake server
 /// of the test at `base` that comes after a delay (`/img/slow/late.png`). It has a width and no height, so the
-/// height of the mail grows when the image arrives.
+/// height of the mail grows when the image arrives. Under it, a 100 x 100 animated GIF from the same server
+/// (`/img/anim.gif`), as a GIF from a mail's server.
 pub fn seed_late_image(store: &Store, now: i64, base: &str) -> Result<()> {
     let content = format!(
         "Content-Type: text/html; charset=utf-8\r\n\r\n\
 <html><body style=\"margin:0;font-family:sans-serif\"><p>The photo is below.</p>\r\n\
-<img src=\"{base}/img/slow/late.png\" style=\"display:block;width:300px\" alt=\"\"></body></html>\r\n"
+<img src=\"{base}/img/slow/late.png\" style=\"display:block;width:300px\" alt=\"\">\
+<img src=\"{base}/img/anim.gif\" style=\"display:block;width:100px;height:100px\" alt=\"\"></body></html>\r\n"
     );
     let date = DateTime::from_timestamp(stamp(seed_day(now), (0, 11, 45))).to_rfc822();
     let raw = format!(

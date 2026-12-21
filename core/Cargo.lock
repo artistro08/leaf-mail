@@ -1350,6 +1350,7 @@ dependencies = [
  "cc",
  "data-url",
  "fancy-regex",
+ "flate2",
  "html5ever",
  "image",
  "keyring",

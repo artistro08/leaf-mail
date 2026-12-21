@@ -87,6 +87,10 @@ public sealed class OneTimeCodeTests
     [DataRow("Use promo code SAVE20 at checkout", null)]
     [DataRow("Use promo code: SAVE20 at checkout", null)]
     [DataRow("Tracking code: ZX9912", null)]
+    // Issue #2: a number far from the keyword is no code, as in a security report.
+    [DataRow("Security activity for your site\nTop IPs Blocked\nIP Country Block Count\n41.90.115.5 Kenya 6509\n106.222.202.79 India 293\nTop Countries Blocked\nKenya 2 6782\nIndia 13 674\nTop Failed Logins\nadmin 28 No\nroot 2 No\nRecently Blocked Attacks\nDecember 20, 4:10pm\nBlocked for WordPress Core - Unauthenticated Remote Code Execution", null)]
+    [DataRow("Here's the sign-in link you requested\n<https://example.com/login?token=%2522signature%2522%253A4829>\nVerify it's you", null)]
+    [DataRow("Your sign-in code\n\nEnter this code on the sign-in page to finish signing in to your account:\n\n482913", "482913")]
     public void FindInMail(string text, string? expected) => Assert.AreEqual(expected, MailCode.Find(text));
 
     /// <summary>

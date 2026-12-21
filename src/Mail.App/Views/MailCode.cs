@@ -7,9 +7,10 @@ namespace Mail.App.Views;
 /// </summary>
 /// <remarks>
 /// Mail is longer than a text message, so it holds more numbers that are no code. Before the rules of Messages run,
-/// this class removes them: full phone numbers ("555-123-4567", "+44 20 7946 0958"), years ("© 2026", "Dec 18, 2026",
-/// "2026-12-18"), order, invoice and account numbers ("Order #48291"), and prices in words ("1234 USD"). A year
-/// right after "code is" stays, as a code. The rules of Messages stay as they are. One addition: a mixed code of
+/// this class removes them: links ("https://example.com/?id=4829"), full phone numbers ("555-123-4567",
+/// "+44 20 7946 0958"), years ("© 2026", "Dec 18, 2026", "2026-12-18"), order, invoice and account numbers
+/// ("Order #48291"), and prices in words ("1234 USD"). A year right after "code is" stays, as a code. The rules of
+/// Messages stay as they are, with the code at most 100 characters from its keyword. One addition: a mixed code of
 /// capitals and digits right after "code:" or "code is" ("code: AB12CD") counts too, but not a promo code.
 /// </remarks>
 internal static partial class MailCode
@@ -21,15 +22,23 @@ internal static partial class MailCode
     /// <returns>The code: its digits, or its capitals and digits for a mixed code. Null when the mail has none.</returns>
     public static string? Find(string codeText)
     {
-        string text = PhoneNumber().Replace(codeText, " ");
+        string text = Link().Replace(codeText, " ");
+        text        = PhoneNumber().Replace(text, " ");
         text        = InternationalNumber().Replace(text, " ");
         text        = Reference().Replace(text, " ");
         text        = Price().Replace(text, " ");
         text        = Year().Replace(text, " ");
         // "code: X" alone is also how a shop or a parcel names a code, so a mixed one after a colon needs a sign-in word.
         Match mixed = Mixed().Match(text);
-        return mixed.Success && (mixed.Groups["is"].Success || SignIn().IsMatch(text)) ? mixed.Groups["code"].Value : OneTimeCode.Find(text);
+        return mixed.Success && (mixed.Groups["is"].Success || SignIn().IsMatch(text)) ? mixed.Groups["code"].Value : OneTimeCode.Find(text, MaxCodeDistance);
     }
+
+    // The most characters between "code" (or another keyword) and the code itself. A sign-in mail puts them together
+    // (27 at most in real mail), while a report that says "Remote Code Execution" far below a table of counts must not
+    // give one of the counts (145 and more in real mail), even when it is the only number.
+    // ponytail: a code more than 100 characters under its only keyword (say, the keyword only in the subject) is
+    // missed. Measure from the body's own keyword, or in lines, if real mail shows it.
+    private const int MaxCodeDistance = 100;
 
     /// <summary>
     /// Tells whether a code can be one that <see cref="Find"/> gives: 4 to 8 ASCII digits or capitals.
@@ -51,6 +60,10 @@ internal static partial class MailCode
     /// <param name="now">The time now.</param>
     /// <returns>True when the code can be copied.</returns>
     public static bool IsFresh(long date, DateTimeOffset now) => now.ToUnixTimeSeconds() - date < (long)FreshFor.TotalSeconds;
+
+    // A web link, up to the next space or bracket. Its numbers are ids and encoded text, not a code.
+    [GeneratedRegex(@"\bhttps?://[^\s<>\[\]()""]+", RegexOptions.IgnoreCase)]
+    private static partial Regex Link();
 
     // 3 digits, 3 digits and 4 digits, with a dash, a space or a dot between them. The area code can have parentheses.
     // ponytail: only North American numbers. Other formats (+44 20 7946 0958) can still give a part as a code. Add their

@@ -409,6 +409,18 @@ impl RenderedDoc {
         Ok(doc)
     }
 
+    /// True while a remote image of the document still loads, or its new layout waits. See [`RenderedDoc::new`].
+    pub fn loading(&self) -> bool {
+        let id = self.id;
+        self.renderer
+            .call(move |docs| {
+                docs.open.get(&id).is_some_and(|doc| {
+                    doc.relayout_queued || doc.page.as_ref().is_some_and(lite::Page::loading)
+                })
+            })
+            .unwrap_or(false)
+    }
+
     /// True when the mail has quoted history that trails it, shown or hidden.
     pub fn has_quote(&self) -> bool {
         self.has_quote

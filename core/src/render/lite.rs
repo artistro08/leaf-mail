@@ -412,6 +412,15 @@ impl Page {
             .insert(url.to_owned(), picture.map(Rc::new).ok_or(()));
     }
 
+    /// True while a remote image load that started has not come back.
+    pub(crate) fn loading(&self) -> bool {
+        // SAFETY: no FFI call runs.
+        let host = unsafe { self.host.as_ref() };
+        host.started
+            .iter()
+            .any(|url| !host.images.contains_key(url))
+    }
+
     /// The fonts that litehtml asked for, for tests.
     #[cfg(test)]
     pub(crate) fn families(&self) -> Vec<String> {

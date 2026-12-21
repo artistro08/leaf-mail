@@ -24,6 +24,8 @@ base64 = "0.22"
 data-url = "0.3"
 # Spark's categorizer patterns use look-ahead, which plain regex engines do not support.
 fancy-regex = "0.21.0"
+# Compresses the page images of Save as PDF. The PNG decoder already builds it.
+flate2 = "1"
 # Parses mail HTML before litehtml sees it: the size limits, the quoted history and inline SVG.
 html5ever = "0.40"
 # Decodes the raster images of mail.

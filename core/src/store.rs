@@ -2334,9 +2334,10 @@ impl Store {
         Ok(found)
     }
 
-    /// Lists the threads of the Smart view that got one of the messages `msgids`. The row is the newest of these
-    /// messages in the thread. Leaves out mail the user sent, mail that is already read and, as the Smart view does,
-    /// mail of blocked senders. Mail with the user label `Blocked` is new mail too.
+    /// Lists the threads of the Smart view and of New Senders that got one of the messages `msgids`. The row is the
+    /// newest of these messages in the thread. Leaves out mail the user sent, mail that is already read and, as the
+    /// Smart view does, mail of blocked senders. Mail of a sender that Gatekeeper holds, not yet accepted or blocked, is
+    /// new mail too, so it notifies. A Gmail label named `Blocked` alone, with no block in the app, does not stop it.
     pub fn new_mail(&self, msgids: &[u64], now: i64) -> Result<Vec<Summary>> {
         if msgids.is_empty() {
             return Ok(vec![]);
@@ -2344,14 +2345,20 @@ impl Store {
         // Integers only, so the list is safe in the SQL text.
         let msgids: Vec<String> = msgids.iter().map(|&m| (m as i64).to_string()).collect();
         let sent = has_label("\\Sent");
-        self.list_where(
-            &View::Smart,
-            now,
-            &format!(
-                "m.gm_msgid IN ({}) AND NOT {sent} AND NOT {SEEN}",
-                msgids.join(",")
-            ),
-        )
+        let extra = format!(
+            "m.gm_msgid IN ({}) AND NOT {sent} AND NOT {SEEN}",
+            msgids.join(",")
+        );
+        // A thread with new mail of an accepted sender and of a held one is in both views: one row, the newer.
+        let mut found = self.list_where(&View::Smart, now, &extra)?;
+        for held in self.list_where(&View::NewSenders, now, &extra)? {
+            match found.iter_mut().find(|row| row.thread_id == held.thread_id) {
+                Some(row) if row.date < held.date => *row = held,
+                Some(_) => {}
+                None => found.push(held),
+            }
+        }
+        Ok(found)
     }
 
     /// Returns the threads with an unread message in the Smart Inbox scope: in the inbox, not in Spam, not
@@ -3077,6 +3084,51 @@ mod tests {
             .collect();
         // Mail of a blocked sender is no new mail. The user label `Blocked` alone does not hide mail.
         assert_eq!(found, [2]);
+    }
+
+    /// Mail of a sender that Gatekeeper holds, neither accepted nor blocked, is new mail, so it notifies. A blocked
+    /// sender's mail still is not.
+    #[test]
+    fn held_new_sender_mail_is_new_mail() {
+        let store = Store::open_in_memory().unwrap();
+        store.set_gatekeeper(true, 50).unwrap();
+        store
+            .upsert_message(&msg(1, 1, 1, &["\\Inbox"], 100, "stranger"))
+            .unwrap();
+        store
+            .upsert_message(&msg(2, 2, 2, &["\\Inbox"], 100, "spam"))
+            .unwrap();
+        block(&store, "spam@example.com");
+        assert_eq!(store.list(&View::NewSenders, NOW).unwrap().len(), 1);
+
+        let found: Vec<i64> = store
+            .new_mail(&[1, 2], NOW)
+            .unwrap()
+            .iter()
+            .map(|s| s.thread_id)
+            .collect();
+        assert_eq!(found, [1]);
+    }
+
+    /// A thread with new mail of a known sender and of a held one notifies once, for the newer mail.
+    #[test]
+    fn thread_in_both_views_is_new_mail_once() {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .upsert_message(&msg(1, 1, 1, &["\\Inbox"], 100, "friend"))
+            .unwrap();
+        store.set_gatekeeper(true, 150).unwrap();
+        store
+            .upsert_message(&msg(2, 1, 2, &["\\Inbox"], 200, "stranger"))
+            .unwrap();
+
+        let found: Vec<(i64, i64)> = store
+            .new_mail(&[1, 2], NOW)
+            .unwrap()
+            .iter()
+            .map(|s| (s.thread_id, s.date))
+            .collect();
+        assert_eq!(found, [(1, 200)]);
     }
 
     #[test]

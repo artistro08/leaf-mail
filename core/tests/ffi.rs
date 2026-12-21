@@ -2730,8 +2730,10 @@ fn no_new_mail_event_on_first_sync() {
     assert!(new_mail_events().is_empty(), "{:?}", events());
 }
 
+/// New mail of the Smart Inbox and of a sender that Gatekeeper holds notifies. Mail that skips the inbox, the
+/// user's own, spam and mail read elsewhere do not.
 #[test]
-fn new_mail_event_for_smart_inbox_only() {
+fn new_mail_event_for_smart_inbox_and_new_senders() {
     let _guard = serial();
     let (fake, _dir) = signed_in(vec![FakeMessage::new(
         1,
@@ -2758,7 +2760,8 @@ fn new_mail_event_for_smart_inbox_only() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0]["account"], 1);
     let threads = found[0]["threads"].as_array().unwrap();
-    assert_eq!(threads.len(), 1, "{threads:?}");
+    assert_eq!(threads.len(), 2, "{threads:?}");
+    assert_eq!(threads[1]["subject"], "From a stranger");
     let row = find(json!("smart"), "Fresh");
     assert_eq!(threads[0]["id"], row["id"]);
     assert_eq!(threads[0]["thread_id"], row["thread_id"]);

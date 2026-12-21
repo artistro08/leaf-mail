@@ -18,8 +18,9 @@ public static partial class OneTimeCode
     /// Gives the message's one-time passcode.
     /// </summary>
     /// <param name="text">The message text.</param>
+    /// <param name="maxDistance">The most characters between the start of a keyword and the start of the code.</param>
     /// <returns>The code's digits, or null when the message has none.</returns>
-    public static string? Find(string text)
+    public static string? Find(string text, int maxDistance = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -29,8 +30,11 @@ public static partial class OneTimeCode
             return null;
         }
 
-        Match? code = Code().Matches(text).MinBy(candidate => keywordIndexes.Min(keywordIndex => Math.Abs(candidate.Index - keywordIndex)));
+        Match? code = Code().Matches(text).Where(candidate => Distance(candidate) <= maxDistance).MinBy(Distance);
         return code is null ? null : string.Concat(code.Value.Where(char.IsAsciiDigit));
+
+        // Characters from the candidate to its nearest keyword.
+        int Distance(Match candidate) => keywordIndexes.Min(keywordIndex => Math.Abs(candidate.Index - keywordIndex));
     }
 
     [GeneratedRegex(@"\b(?:code|passcode|otp|verification|verify|one[- ]time|2fa)\b", RegexOptions.IgnoreCase)]

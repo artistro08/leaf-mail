@@ -271,6 +271,36 @@ public sealed partial class MessageView : UserControl
     internal bool IsExpanded => Expanded.Visibility == Visibility.Visible;
 
     /// <summary>
+    /// Gets the message for Save as PDF: its ID, the From, To, Cc and Date lines of its header, and whether its remote
+    /// images show.
+    /// </summary>
+    internal PdfMessage PdfPart
+    {
+        get
+        {
+            string from        = _message.FromName.Length > 0 ? $"{_message.FromName} <{_message.FromAddress}>" : _message.FromAddress;
+            List<string> lines = ["From: " + from];
+            if (_message.To.Count > 0)
+            {
+                lines.Add("To: " + string.Join(", ", _message.To));
+            }
+
+            if (_message.Cc.Count > 0)
+            {
+                lines.Add("Cc: " + string.Join(", ", _message.Cc));
+            }
+
+            lines.Add("Date: " + DateTimeOffset.FromUnixTimeSeconds(_message.Date).LocalDateTime.ToString("f", CultureInfo.CurrentCulture));
+            return new PdfMessage(_message.Id, lines, _imagesShown);
+        }
+    }
+
+    /// <summary>
+    /// Gets the account of the message.
+    /// </summary>
+    internal uint Account => _message.Account;
+
+    /// <summary>
     /// Occurs when a selection starts in the message, so the reader clears the selection of the other messages.
     /// </summary>
     internal event Action<MessageView>? SelectionStarted;

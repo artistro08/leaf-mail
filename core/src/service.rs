@@ -7,6 +7,7 @@ use crate::imap::Imap;
 use crate::mime;
 use crate::model::{Category, Error, Label, MessageId, Result, Section, ServerConfig, View};
 use crate::oauth::{OAuthClient, Pending};
+use crate::pdf;
 use crate::people::{self, Google};
 use crate::photos::Photos;
 use crate::render::{Frame, Quote, RenderedDoc, Renderer, SelectMode, prepare};
@@ -511,6 +512,17 @@ pub enum Request {
         /// Target file.
         path: PathBuf,
     },
+    /// Writes messages of a conversation to a PDF file: a header block and the body of each, in light colors.
+    SavePdf {
+        /// Account number.
+        account: u32,
+        /// The title of the PDF: the subject of the conversation.
+        title: String,
+        /// The messages, oldest first.
+        messages: Vec<PdfMessage>,
+        /// Target file.
+        path: PathBuf,
+    },
     /// Lays out a message for tiles, or a signature when `signature` is given.
     RenderOpen {
         /// Account number.
@@ -759,6 +771,18 @@ pub enum Request {
 /// The default of a flag that is on unless a request says otherwise.
 fn yes() -> bool {
     true
+}
+
+/// One message of `save_pdf`.
+#[derive(Deserialize)]
+pub struct PdfMessage {
+    /// Message id.
+    pub id: MessageId,
+    /// The header lines as the app shows them, such as "From: Ann <ann@example.com>".
+    pub header: Vec<String>,
+    /// True to show the remote images, as the reader shows them for this message.
+    #[serde(default)]
+    pub show_images: bool,
 }
 
 /// A signature to lay out with `render_open`.
@@ -1417,6 +1441,34 @@ impl Core {
                 .get(account)?
                 .save_attachment(id, index, path)
                 .map(|()| Value::Null),
+            Request::SavePdf {
+                account,
+                title,
+                messages,
+                path,
+            } => {
+                let one = self.get(account)?;
+                // A body that can't be read, such as one not downloaded yet, prints as a note under its header.
+                let messages = messages
+                    .into_iter()
+                    .map(|m| {
+                        let load_remote = m.show_images && !self.env.offline;
+                        let body = match one.required_body(m.id) {
+                            Ok(raw) => prepare::to_html(&mime::parse(&raw), load_remote),
+                            Err(e) => prepare::Prepared {
+                                html: format!("<p>{}</p>", prepare::escape(&e.to_string())),
+                                ..prepare::Prepared::default()
+                            },
+                        };
+                        pdf::Message {
+                            header: m.header,
+                            body,
+                            load_remote,
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                pdf::save(&self.renderer()?, &title, &messages, &path).map(|()| Value::Null)
+            }
             Request::RenderOpen {
                 account,
                 id,
@@ -2323,6 +2375,15 @@ impl Core {
         Renderer::with_options(Some(Arc::new(changed)), self.env.offline)
     }
 
+    /// The renderer of the mail documents, made at the first use.
+    fn renderer(&self) -> Result<Renderer> {
+        let mut renderer = lock(&self.renderer);
+        match &*renderer {
+            Some(r) => Ok(r.clone()),
+            None => Ok(renderer.insert(self.new_renderer()?).clone()),
+        }
+    }
+
     fn render_open(
         &self,
         account: u32,
@@ -2336,13 +2397,7 @@ impl Core {
             direct_write,
             ..prepare::to_html(parsed, show_images)
         };
-        let renderer = {
-            let mut renderer = lock(&self.renderer);
-            match &*renderer {
-                Some(r) => r.clone(),
-                None => renderer.insert(self.new_renderer()?).clone(),
-            }
-        };
+        let renderer = self.renderer()?;
         let doc =
             RenderedDoc::open_mail(&renderer, &prepared, width, scale, show_images, dark, quote)?;
         let (doc_paper, doc_dark, already_dark) =

@@ -216,6 +216,21 @@ public sealed class BackgroundTests
     }
 
     /// <summary>
+    /// User request: new mail from a sender that Gatekeeper holds, neither accepted nor blocked, shows a notification
+    /// too.
+    /// </summary>
+    [TestMethod]
+    public void NewSenderMailShowsNotification()
+    {
+        StartApp();
+        App.Navigate("NavDone");
+
+        App.LaunchAgain("--new-senders", "1");
+
+        Assert.AreEqual(1, WaitForNotifications(1).Length, "The mail of the new sender shows no notification.");
+    }
+
+    /// <summary>
     /// A mail whose preheader is padded with invisible filler shows the sender, the subject and its words, without
     /// the filler.
     /// </summary>

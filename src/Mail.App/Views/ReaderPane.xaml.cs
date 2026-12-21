@@ -1,4 +1,6 @@
 using Mail.App.Core;
+using Mail.App.Windowing;
+using Windows.Storage.Pickers;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
@@ -790,6 +792,84 @@ public sealed partial class ReaderPane : UserControl
         if ((sender as FrameworkElement)?.Tag is string kind)
         {
             Reply(kind);
+        }
+    }
+
+    /// <summary>
+    /// Saves the open conversation as a PDF, as Spark does: asks where, then the core writes each message, oldest first,
+    /// under its From, To and Date lines, in light colors. The remote images of a message show when the reader shows
+    /// them. A test run writes <c>saved.pdf</c> in its data folder with no dialog. When the save fails, the empty file
+    /// that the picker made is deleted.
+    /// </summary>
+    // A UI entry point is async void, so an error other than a CoreException goes to the UI synchronization context.
+    internal async void SaveAsPdf()
+    {
+        MessageView[] views = [.. MessageList.Children.OfType<MessageView>()];
+        if (views.Length == 0)
+        {
+            return;
+        }
+
+        string title = SubjectText.Text.Length > 0 ? SubjectText.Text : "Mail";
+        string? path = TestHooks.DataDir is { } dataDir ? Path.Combine(dataDir, "saved.pdf") : await PickPdfPathAsync(title);
+        if (path is null)
+        {
+            return;
+        }
+
+        // The picker makes an empty file for a new name. An existing file keeps its size until the core writes it.
+        var info     = new FileInfo(path);
+        bool created = !info.Exists || info.Length == 0;
+        try
+        {
+            await CoreClient.CallAsync(new SavePdfRequest(views[0].Account, title, (PdfMessage[])[.. views.Select(view => view.PdfPart)], path));
+        }
+        catch (CoreException ex)
+        {
+            ShowError(ex.Message);
+            if (created)
+            {
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (IOException deleteError)
+                {
+                    AppLog.Error(deleteError, handled: true);
+                }
+            }
+        }
+    }
+
+    // Asks where to save the PDF, named after the subject. Null when the user cancels or the dialog fails. The file
+    // type list is a named List, because Native AOT makes WinRT wrappers only for the conversions that it can see.
+    private async Task<string?> PickPdfPathAsync(string title)
+    {
+        nint owner = XamlWindow.HwndFor(XamlRoot);
+        if (owner == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            char[] invalid = Path.GetInvalidFileNameChars();
+            string name    = new string([.. title.Select(c => invalid.Contains(c) ? '_' : c)]).Trim();
+            var picker     = new FileSavePicker
+            {
+                SuggestedFileName      = name.Length > 0 ? name[..Math.Min(name.Length, 100)] : "Mail",
+                SuggestedStartLocation = PickerLocationId.Downloads,
+            };
+            var choices = new List<string> { ".pdf" };
+            picker.FileTypeChoices.Add("PDF", choices);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, owner);
+            return (await picker.PickSaveFileAsync())?.Path;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppLog.Error(ex, handled: true);
+            ShowError("Could not open the save dialog.");
+            return null;
         }
     }
 

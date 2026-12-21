@@ -268,6 +268,45 @@ public sealed class ReaderTests
     }
 
     /// <summary>
+    /// Issue #1: a remote animated GIF that arrives after the open shows, as a GIF from a mail's server does. The GIF of
+    /// "Late image" comes from the fake Google server.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [TestMethod]
+    public async Task RemoteGifShows()
+    {
+        using var google = new FakeGoogle();
+        await App.DisposeAsync();
+        _app = AppDriver.Start(true, null, "--seed-v7", "--google", google.BaseUrl);
+        Open("Row_1_18");
+        WaitForDrawn("MailCanvas_18");
+
+        string failure = "";
+        AppDriver.WaitUntil(() => (failure = DpiAware(() => GifInk("MailCanvas_18"))).Length == 0, AppDriver.DefaultTimeout,
+            () => failure);
+    }
+
+    // Empty when a red or green pixel of a GIF frame shows down the left tenth of a canvas, else why not. Call it per
+    // monitor DPI aware.
+    private string GifInk(string canvasId)
+    {
+        Rectangle window  = App.MainWindow.BoundingRectangle;
+        Rectangle canvas  = Rectangle.Intersect(App.Find(canvasId).BoundingRectangle, window);
+        using Bitmap shot = Capture.Rectangle(window).Bitmap;
+        int x             = canvas.Left + (canvas.Width / 10) - window.Left;
+        for (int y = canvas.Top - window.Top; y < canvas.Bottom - window.Top; y += 4)
+        {
+            Color px = shot.GetPixel(x, y);
+            if ((px.R > 200 && px.G < 60 && px.B < 60) || (px.G > 120 && px.R < 60 && px.B < 60))
+            {
+                return "";
+            }
+        }
+
+        return $"No GIF frame shows in {canvasId} at {canvas}.";
+    }
+
+    /// <summary>
     /// The presenter draws the whole part of the mail that shows while the reader scrolls: no white strip opens at the
     /// top or the bottom of the view. The bands of the striped mail cover its page across the middle, so a row of white or
     /// of the green page there is a part that did not draw. The edges of the view are taken for 300 ms after each wheel turn, down to the end and back up to the top.
@@ -735,6 +774,37 @@ public sealed class ReaderTests
             using Bitmap shot = Capture.Rectangle(window).Bitmap;
             Color px          = shot.GetPixel(canvas.Left + (int)(150 * scale) - window.Left, canvas.Top + (int)(150 * scale) - window.Top);
             return px.R > 240 && px.G > 240 && px.B > 240 ? $"the image area is paper: {px}." : "";
+        }
+    }
+
+    /// <summary>
+    /// Issue #3: Save as PDF in More of the top bar writes the open conversation to a PDF (<c>saved.pdf</c> in the data
+    /// folder of a test run), with its subject as the title.
+    /// </summary>
+    [TestMethod]
+    public void SaveAsPdfWritesThePdf()
+    {
+        Open("Row_1_3");
+        Assert.AreEqual("Contract review", App.WaitForText("ReaderSubject"));
+        App.Find("TopBar.More").Patterns.Invoke.Pattern.Invoke();
+        App.Find("MenuSavePdf").Patterns.Invoke.Pattern.Invoke();
+
+        string file  = Path.Combine(App.DataDir, "saved.pdf");
+        byte[] bytes = [];
+        AppDriver.WaitUntil(() => File.Exists(file) && (bytes = ReadShared(file)).Length > 0 && bytes.AsSpan().EndsWith("%%EOF\n"u8), AppDriver.DefaultTimeout,
+            () => "The PDF was not written.");
+        string text = System.Text.Encoding.Latin1.GetString(bytes);
+        StringAssert.StartsWith(text, "%PDF-1.4");
+        StringAssert.Contains(text, "/Title (Contract review)");
+        StringAssert.Contains(text, "/Type /Page /Parent");
+
+        // Reads a file that the app may still be writing.
+        static byte[] ReadShared(string path)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var copy   = new MemoryStream();
+            stream.CopyTo(copy);
+            return copy.ToArray();
         }
     }
 

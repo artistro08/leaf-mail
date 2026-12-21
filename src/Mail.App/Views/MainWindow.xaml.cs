@@ -848,8 +848,8 @@ public sealed partial class MainWindow : UserControl
 
     private void OnDarkToggleClick(object sender, RoutedEventArgs e) => Reader.SetOriginal(!Reader.ShowsOriginal);
 
-    // The same menu as a right-click on the row. A conversation of two or more messages adds Expand all emails and
-    // Collapse all emails at the end.
+    // The same menu as a right-click on the row, then Save as PDF. A conversation of two or more messages adds Expand
+    // all emails and Collapse all emails at the end.
     private void OnMoreClick(object sender, RoutedEventArgs e)
     {
         if (_openRow is not { } row)
@@ -857,12 +857,13 @@ public sealed partial class MainWindow : UserControl
             return;
         }
 
-        MenuFlyoutItemBase[] more = Reader.MessageCount > 1
-            ? [
-                MailListView.MenuItem("MenuExpandAll", "Expand all emails", "\uE8A9", Reader.ExpandAll),
-                MailListView.MenuItem("MenuCollapseAll", "Collapse all emails", "\uE7B3", Reader.CollapseAll),
-            ]
-            : [];
+        List<MenuFlyoutItemBase> more = [MailListView.MenuItem("MenuSavePdf", "Save as PDF\u2026", "\uEA90", Reader.SaveAsPdf)];
+        if (Reader.MessageCount > 1)
+        {
+            more.Add(MailListView.MenuItem("MenuExpandAll", "Expand all emails", "\uE8A9", Reader.ExpandAll));
+            more.Add(MailListView.MenuItem("MenuCollapseAll", "Collapse all emails", "\uE7B3", Reader.CollapseAll));
+        }
+
         MailList.ShowRowMenu(row, MoreButton, more);
     }
 

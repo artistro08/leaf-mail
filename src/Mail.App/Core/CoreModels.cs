@@ -412,6 +412,23 @@ internal sealed record SaveAttachmentRequest(uint Account, long Id, int Index, s
     public string Op { get; } = "save_attachment";
 }
 
+/// <summary>Writes messages of a conversation to a PDF file, in light colors. The reply is null.</summary>
+/// <param name="Account">The account of the messages.</param>
+/// <param name="Title">The title of the PDF: the subject of the conversation.</param>
+/// <param name="Messages">The messages, oldest first.</param>
+/// <param name="Path">The full path of the file to write.</param>
+internal sealed record SavePdfRequest(uint Account, string Title, IReadOnlyList<PdfMessage> Messages, string Path)
+{
+    /// <summary>Gets the op name.</summary>
+    public string Op { get; } = "save_pdf";
+}
+
+/// <summary>One message of <see cref="SavePdfRequest"/>.</summary>
+/// <param name="Id">The message ID.</param>
+/// <param name="Header">The header lines, such as "From: Ann &lt;ann@example.com&gt;".</param>
+/// <param name="ShowImages">True to show the remote images, as the reader shows them for the message.</param>
+internal sealed record PdfMessage(long Id, IReadOnlyList<string> Header, bool ShowImages);
+
 /// <summary>Lays out a message for tiles. The reply is <see cref="RenderDoc"/>.</summary>
 /// <param name="Account">The account of the message.</param>
 /// <param name="Id">The message ID.</param>
@@ -1116,6 +1133,7 @@ internal sealed record GoogleEndpoints(string Auth, string Token, string Userinf
 [JsonSerializable(typeof(DebugSendOkRequest))]
 [JsonSerializable(typeof(SettingsRequest))]
 [JsonSerializable(typeof(SaveAttachmentRequest))]
+[JsonSerializable(typeof(SavePdfRequest))]
 [JsonSerializable(typeof(RenderOpenRequest))]
 [JsonSerializable(typeof(RenderResizeRequest))]
 [JsonSerializable(typeof(RenderSetDarkRequest))]
