@@ -848,8 +848,8 @@ public sealed partial class MainWindow : UserControl
 
     private void OnDarkToggleClick(object sender, RoutedEventArgs e) => Reader.SetOriginal(!Reader.ShowsOriginal);
 
-    // The same menu as a right-click on the row, then Save as PDF. A conversation of two or more messages adds Expand
-    // all emails and Collapse all emails at the end.
+    // The same menu as a right-click on the row, then Print and Save as PDF. A conversation of two or more messages
+    // adds Expand all emails and Collapse all emails at the end.
     private void OnMoreClick(object sender, RoutedEventArgs e)
     {
         if (_openRow is not { } row)
@@ -857,7 +857,11 @@ public sealed partial class MainWindow : UserControl
             return;
         }
 
-        List<MenuFlyoutItemBase> more = [MailListView.MenuItem("MenuSavePdf", "Save as PDF\u2026", "\uEA90", Reader.SaveAsPdf)];
+        List<MenuFlyoutItemBase> more =
+        [
+            MailListView.MenuItem("MenuPrint", "Print\u2026", "\uE749", Reader.Print, "Ctrl+P"),
+            MailListView.MenuItem("MenuSavePdf", "Save as PDF\u2026", "\uEA90", Reader.SaveAsPdf),
+        ];
         if (Reader.MessageCount > 1)
         {
             more.Add(MailListView.MenuItem("MenuExpandAll", "Expand all emails", "\uE8A9", Reader.ExpandAll));
@@ -2694,6 +2698,9 @@ public sealed partial class MainWindow : UserControl
             case "NextMessage" or "PreviousMessage":
                 Reader.StepMessage(command == "NextMessage" ? 1 : -1);
                 return true;
+            case "Print" when Reader.MessageCount > 0:
+                Reader.Print();
+                return true;
             case "ExpandAll":
                 Reader.ExpandAll();
                 return true;
@@ -2870,6 +2877,11 @@ public sealed partial class MainWindow : UserControl
             Thread("Previous", "Previous conversation", "\uE74A", "up", "k");
             Thread("NextMessage", "Next message", "\uE70D", "down");
             Thread("PreviousMessage", "Previous message", "\uE70E", "up");
+            if (Reader.MessageCount > 0)
+            {
+                Thread("Print", "Print\u2026", "\uE749", "printer", "paper");
+            }
+
             if (Reader.MessageCount > 1)
             {
                 Thread("ExpandAll", "Expand all emails", "\uE8A9", "expand", "open all");

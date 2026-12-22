@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Mail.App.Core;
 using Mail.App.Windowing;
 using Windows.Storage.Pickers;
@@ -63,6 +64,9 @@ public sealed partial class ReaderPane : UserControl
     // A load of Refresh runs, and a change came during it.
     private bool _refreshing;
     private bool _refreshAgain;
+
+    // Print runs, from its dialog to the last page.
+    private bool _printing;
 
     // The Gmail IDs of the drafts that Send of their card sent and that the core still holds.
     private readonly Dictionary<string, ulong> _sendingDrafts = [];
@@ -838,6 +842,55 @@ public sealed partial class ReaderPane : UserControl
                     AppLog.Error(deleteError, handled: true);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Prints the open conversation: the print dialog of Windows picks the printer, the paper and the pages, then the
+    /// core prints the messages as <see cref="SaveAsPdf"/> writes them. A second Print does nothing while one runs. A
+    /// test run with <c>--print-to-file</c> prints <c>printed.pdf</c> in its data folder with no dialog.
+    /// </summary>
+    // A UI entry point is async void. See SaveAsPdf.
+    internal async void Print()
+    {
+        MessageView[] views = [.. MessageList.Children.OfType<MessageView>()];
+        nint owner          = XamlWindow.HwndFor(XamlRoot);
+        if (views.Length == 0 || owner == 0 || _printing)
+        {
+            return;
+        }
+
+        // Read before the dialog: the reader can show another conversation when the dialog closes.
+        uint account          = views[0].Account;
+        string title          = SubjectText.Text.Length > 0 ? SubjectText.Text : "Mail";
+        PdfMessage[] messages = [.. views.Select(view => view.PdfPart)];
+        nint printer          = 0;
+        _printing             = true;
+        try
+        {
+            string? output      = TestHooks.PrintFile;
+            PrintChoice? choice = output is null ? await PrintDialog.ShowAsync(owner) : new PrintChoice(TestHooks.OpenPdfPrinter(), []);
+            if (choice is null)
+            {
+                return;
+            }
+
+            printer = choice.Printer;
+            await CoreClient.CallAsync(new PrintRequest(account, title, messages, printer, choice.Pages, output));
+        }
+        catch (CoreException ex)
+        {
+            ShowError(ex.Message);
+        }
+        catch (Win32Exception ex)
+        {
+            AppLog.Error(ex, handled: true);
+            ShowError("Could not open the print dialog.");
+        }
+        finally
+        {
+            PrintDialog.Close(printer);
+            _printing = false;
         }
     }
 

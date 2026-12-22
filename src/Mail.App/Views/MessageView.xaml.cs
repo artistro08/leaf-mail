@@ -271,8 +271,8 @@ public sealed partial class MessageView : UserControl
     internal bool IsExpanded => Expanded.Visibility == Visibility.Visible;
 
     /// <summary>
-    /// Gets the message for Save as PDF: its ID, the From, To, Cc and Date lines of its header, and whether its remote
-    /// images show.
+    /// Gets the message for Save as PDF and Print: its ID, the From, To, Cc and Date lines of its header, and whether its
+    /// remote images show.
     /// </summary>
     internal PdfMessage PdfPart
     {

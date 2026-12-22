@@ -10,6 +10,7 @@ use crate::oauth::{OAuthClient, Pending};
 use crate::pdf;
 use crate::people::{self, Google};
 use crate::photos::Photos;
+use crate::print;
 use crate::render::{Frame, Quote, RenderedDoc, Renderer, SelectMode, prepare};
 use crate::signatures;
 use crate::store::{ContactMatch, list_order};
@@ -523,6 +524,23 @@ pub enum Request {
         /// Target file.
         path: PathBuf,
     },
+    /// Prints messages of a conversation as `SavePdf` writes them, on the paper of the printer.
+    Print {
+        /// Account number.
+        account: u32,
+        /// The name of the print job: the subject of the conversation.
+        title: String,
+        /// The messages, oldest first.
+        messages: Vec<PdfMessage>,
+        /// The device context of the printer, which the app opened and closes.
+        printer: print::Hdc,
+        /// The pages to print, or none for all of them.
+        pages: Vec<PageRange>,
+        /// A file to print to in place of the printer, for tests.
+        #[cfg(feature = "test-fixtures")]
+        #[serde(default)]
+        output: Option<PathBuf>,
+    },
     /// Lays out a message for tiles, or a signature when `signature` is given.
     RenderOpen {
         /// Account number.
@@ -773,7 +791,16 @@ fn yes() -> bool {
     true
 }
 
-/// One message of `save_pdf`.
+/// Pages of `print`, from 1. The last one prints too.
+#[derive(Deserialize)]
+pub struct PageRange {
+    /// The first page.
+    pub from: u32,
+    /// The last page.
+    pub to: u32,
+}
+
+/// One message of `save_pdf` or `print`.
 #[derive(Deserialize)]
 pub struct PdfMessage {
     /// Message id.
@@ -1447,27 +1474,31 @@ impl Core {
                 messages,
                 path,
             } => {
-                let one = self.get(account)?;
-                // A body that can't be read, such as one not downloaded yet, prints as a note under its header.
-                let messages = messages
-                    .into_iter()
-                    .map(|m| {
-                        let load_remote = m.show_images && !self.env.offline;
-                        let body = match one.required_body(m.id) {
-                            Ok(raw) => prepare::to_html(&mime::parse(&raw), load_remote),
-                            Err(e) => prepare::Prepared {
-                                html: format!("<p>{}</p>", prepare::escape(&e.to_string())),
-                                ..prepare::Prepared::default()
-                            },
-                        };
-                        pdf::Message {
-                            header: m.header,
-                            body,
-                            load_remote,
-                        }
-                    })
-                    .collect::<Vec<_>>();
+                let messages = self.pdf_messages(account, messages)?;
                 pdf::save(&self.renderer()?, &title, &messages, &path).map(|()| Value::Null)
+            }
+            Request::Print {
+                account,
+                title,
+                messages,
+                printer,
+                pages,
+                #[cfg(feature = "test-fixtures")]
+                output,
+            } => {
+                #[cfg(not(feature = "test-fixtures"))]
+                let output: Option<PathBuf> = None;
+                let messages = self.pdf_messages(account, messages)?;
+                let ranges: Vec<_> = pages.iter().map(|range| (range.from, range.to)).collect();
+                print::print(
+                    &self.renderer()?,
+                    &title,
+                    &messages,
+                    printer,
+                    &ranges,
+                    output.as_deref(),
+                )
+                .map(|()| Value::Null)
             }
             Request::RenderOpen {
                 account,
@@ -2382,6 +2413,30 @@ impl Core {
             Some(r) => Ok(r.clone()),
             None => Ok(renderer.insert(self.new_renderer()?).clone()),
         }
+    }
+
+    /// The messages of `save_pdf` and `print` with their bodies. A body that can't be read, such as one not downloaded
+    /// yet, shows as a note under its header.
+    fn pdf_messages(&self, account: u32, messages: Vec<PdfMessage>) -> Result<Vec<pdf::Message>> {
+        let one = self.get(account)?;
+        Ok(messages
+            .into_iter()
+            .map(|m| {
+                let load_remote = m.show_images && !self.env.offline;
+                let body = match one.required_body(m.id) {
+                    Ok(raw) => prepare::to_html(&mime::parse(&raw), load_remote),
+                    Err(e) => prepare::Prepared {
+                        html: format!("<p>{}</p>", prepare::escape(&e.to_string())),
+                        ..prepare::Prepared::default()
+                    },
+                };
+                pdf::Message {
+                    header: m.header,
+                    body,
+                    load_remote,
+                }
+            })
+            .collect())
     }
 
     fn render_open(

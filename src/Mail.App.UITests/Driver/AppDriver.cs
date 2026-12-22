@@ -305,6 +305,12 @@ public sealed class AppDriver : IAsyncDisposable
             .SelectMany(menu => menu.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.MenuItem)))];
 
     /// <summary>
+    /// Finds the print dialog of Windows. Explorer hosts it, so it is not a window of the app process.
+    /// </summary>
+    /// <returns>The dialog, or null.</returns>
+    public AutomationElement? PrintDialog() => Automation.GetDesktop().FindFirstChild(cf => cf.ByName("Leaf Mail - Print"));
+
+    /// <summary>
     /// Starts the app with a fresh temp data folder.
     /// </summary>
     /// <param name="seed">True to fill the store with the fixture mailbox (<c>--seed</c>).</param>

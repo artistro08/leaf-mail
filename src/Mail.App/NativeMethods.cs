@@ -25,6 +25,12 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     public static partial short GetKeyState(int virtualKey);
 
+#if EnableTestHooks
+    // Opens a printer by its name, for TestHooks.OpenPdfPrinter.
+    [LibraryImport("gdi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateDCW(string? driver, string device, string? port, nint mode);
+#endif
+
     /// <summary>Key up for <see cref="keybd_event"/>.</summary>
     public const uint KEYEVENTF_KEYUP = 0x2;
 

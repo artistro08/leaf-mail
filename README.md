@@ -12,6 +12,7 @@ Leaf Mail is a native Windows mail app for Gmail. It sorts your mail the same wa
 - **More than one Gmail account.** See the mail of all your accounts in one inbox, or one account at a time.
 - **Gmail labels, drafts and signatures.** Leaf Mail uses the labels, drafts and signatures that you have in Gmail.
 - **Undo Send.** Stop a mail for some seconds after you click **Send**.
+- **Print and PDF.** Print a conversation, or save it as a PDF.
 - **Search.** Find mail by sender, subject or text.
 - **Keyboard shortcuts.** Use the Gmail shortcuts. Press Ctrl+K to open the command bar.
 - **Dark mode for emails.** Read HTML mail with dark colors.

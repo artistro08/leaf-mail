@@ -797,15 +797,60 @@ public sealed class ReaderTests
         StringAssert.StartsWith(text, "%PDF-1.4");
         StringAssert.Contains(text, "/Title (Contract review)");
         StringAssert.Contains(text, "/Type /Page /Parent");
+    }
 
-        // Reads a file that the app may still be writing.
-        static byte[] ReadShared(string path)
+    // Reads a file that the app or the print spooler may still be writing.
+    private static byte[] ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var copy   = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    }
+
+    /// <summary>
+    /// Print in More of the top bar prints the open conversation. The test run prints to <c>printed.pdf</c> with the PDF
+    /// printer of Windows, in place of the print dialog.
+    /// </summary>
+    /// <returns>A task that completes when the test is done.</returns>
+    [TestMethod]
+    public async Task PrintPrintsTheConversation()
+    {
+        await App.DisposeAsync();
+        _app = AppDriver.Start(true, null, "--print-to-file");
+        Open("Row_1_3");
+        Assert.AreEqual("Contract review", App.WaitForText("ReaderSubject"));
+        App.Find("TopBar.More").Patterns.Invoke.Pattern.Invoke();
+        App.Find("MenuPrint").Patterns.Invoke.Pattern.Invoke();
+
+        string file  = Path.Combine(App.DataDir, "printed.pdf");
+        byte[] bytes = [];
+        AppDriver.WaitUntil(() => File.Exists(file) && (bytes = ReadShared(file)).AsSpan().TrimEnd("\r\n"u8).EndsWith("%%EOF"u8), AppDriver.DefaultTimeout,
+            () => $"The conversation was not printed: {bytes.Length} bytes.");
+        Assert.IsTrue(bytes.AsSpan().StartsWith("%PDF"u8));
+    }
+
+    /// <summary>
+    /// Ctrl+P opens the print dialog of Windows for the open conversation. Cancel shows no error, and Ctrl+P works again
+    /// after it.
+    /// </summary>
+    [TestMethod]
+    public void CtrlPShowsThePrintDialog()
+    {
+        Open("Row_1_3");
+        Assert.AreEqual("Contract review", App.WaitForText("ReaderSubject"));
+        for (int i = 0; i < 2; i++)
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var copy   = new MemoryStream();
-            stream.CopyTo(copy);
-            return copy.ToArray();
+            App.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_P);
+            AutomationElement? cancel = null;
+            AppDriver.WaitUntil(() => (cancel = App.PrintDialog()?.FindFirstDescendant(cf => cf.ByName("Cancel"))) is not null, AppDriver.DefaultTimeout,
+                () => "The print dialog did not open.");
+            cancel!.Patterns.Invoke.Pattern.Invoke();
+            // The dialog disables the window until it is done.
+            AppDriver.WaitUntil(() => App.PrintDialog() is null && App.MainWindow.IsEnabled, AppDriver.DefaultTimeout, () => "The print dialog did not close.");
         }
+
+        Assert.IsNull(App.TryFind("ReaderError"), "Cancel showed an error.");
     }
 
     /// <summary>

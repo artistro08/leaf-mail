@@ -95,6 +95,18 @@ public sealed class ShortcutMapTests
     }
 
     /// <summary>
+    /// Ctrl+P prints the open conversation, while P alone stays Previous message. The command bar shows the key.
+    /// </summary>
+    [TestMethod]
+    public void CtrlPMapsToPrint()
+    {
+        var map = new Shortcuts();
+        Assert.AreEqual("Print", map.Map('P', '\x10', false, true, Now));
+        Assert.AreEqual("PreviousMessage", map.Map('P', 'p', false, false, Now));
+        Assert.AreEqual("Ctrl+P", Shortcuts.KeysOf("Print"));
+    }
+
+    /// <summary>
     /// The Delete key moves the conversation to the trash, as # does. Ctrl+Delete does nothing.
     /// </summary>
     [TestMethod]

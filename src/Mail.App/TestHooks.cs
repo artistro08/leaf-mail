@@ -9,7 +9,7 @@ namespace Mail.App;
 /// ignores the flags. The flags are <c>--test-data-dir &lt;full path&gt;</c>, <c>--seed</c>,
 /// <c>--seed-extra &lt;n&gt;</c>, <c>--seed-labels &lt;n&gt;</c>, <c>--seed-notifications &lt;n&gt;</c>, <c>--seed-reader</c>, <c>--seed-rollup</c>, <c>--seed-v7</c>, <c>--seed-v8</c>, <c>--open-delay &lt;ms&gt;</c>, <c>--action-delay &lt;ms&gt;</c>,
 /// <c>--save-delay &lt;ms&gt;</c>, <c>--auth-error &lt;account&gt;</c>, <c>--sync-idle &lt;account&gt;</c>, <c>--photo-event &lt;account&gt;</c>,
-/// <c>--google &lt;url&gt;</c>, <c>--google-connect</c>,
+/// <c>--google &lt;url&gt;</c>, <c>--google-connect</c>, <c>--print-to-file</c>,
 /// <c>--run-key &lt;key&gt;</c>, <c>--test-unelevate</c> and <c>--theme light|dark</c>. <c>--seed</c> and <c>--google</c> need <c>--test-data-dir</c>, so they never touch a
 /// real store. <c>--auth-error</c> and <c>--google-connect</c> need <c>--seed</c>. When a flag is not usable, the app
 /// refuses to start.
@@ -318,6 +318,18 @@ internal static class TestHooks
     public static bool SendOk => Seed && Args.Contains("--send-ok", StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Gets the file that Print writes in place of the print dialog, with <c>--print-to-file</c>, or null. It needs
+    /// <c>--test-data-dir</c>.
+    /// </summary>
+    public static string? PrintFile => DataDir is not null && Args.Contains("--print-to-file", StringComparer.OrdinalIgnoreCase) ? Path.Combine(DataDir, "printed.pdf") : null;
+
+    /// <summary>
+    /// Opens the PDF printer of Windows, for <see cref="PrintFile"/>.
+    /// </summary>
+    /// <returns>The device context, or 0.</returns>
+    public static nint OpenPdfPrinter() => NativeMethods.CreateDCW(null, "Microsoft Print to PDF", null, 0);
+
+    /// <summary>
     /// Opens a page of the fake Google server as a browser does, without a browser: it follows the redirect of the
     /// sign-in page to the loopback address of the core, which completes the sign-in.
     /// </summary>
@@ -443,6 +455,13 @@ internal static class TestHooks
 
     /// <summary>Gets false in Release.</summary>
     public static bool SendOk => false;
+
+    /// <summary>Gets null in Release: Print shows the print dialog.</summary>
+    public static string? PrintFile => null;
+
+    /// <summary>Gives no printer in Release.</summary>
+    /// <returns>0.</returns>
+    public static nint OpenPdfPrinter() => 0;
 
     /// <summary>Gives false in Release: the browser opens every page.</summary>
     /// <param name="uri">The page.</param>

@@ -13,6 +13,7 @@ mod oauth;
 pub mod pdf;
 mod people;
 mod photos;
+mod print;
 pub mod render;
 pub mod search;
 pub mod service;

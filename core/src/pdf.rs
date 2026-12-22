@@ -1,4 +1,5 @@
 //! Save as PDF: a conversation as US Letter pages, each a picture of the mail as the reader draws it in light colors.
+//! [`crate::print`] prints the same pages on the paper of the printer.
 //!
 //! Each message gets a header block (its sender, recipients and date, as the app shows them) above its body. The
 //! pages hold strips of these pictures, cut at a blank row near the bottom of the page, so a line of text is not cut
@@ -13,14 +14,18 @@ use crate::model::{Error, Result};
 use crate::render::prepare::{self, Prepared};
 use crate::render::{RenderedDoc, Renderer};
 
-/// Page size in points: US Letter, 8.5 x 11 in.
-const PAGE: (f64, f64) = (612.0, 792.0);
-
 /// Margin on each side in points: half an inch.
-const MARGIN: f64 = 36.0;
+pub(crate) const MARGIN: f64 = 36.0;
 
-/// The layout width of the mail in CSS px. At 96 px per inch it fills the 7.5 in between the margins.
-const LAYOUT_WIDTH: f32 = 720.0;
+/// The pages of Save as PDF: US Letter, 8.5 x 11 in.
+const LETTER: Paper = Paper {
+    width: 612.0,
+    height: 792.0,
+    margin: MARGIN,
+};
+
+/// The least room between the margins, in points: one inch.
+const MIN_ROOM: f64 = 72.0;
 
 /// Device pixels per CSS px, so text stays sharp when printed or zoomed.
 const SCALE: f32 = 2.0;
@@ -41,31 +46,80 @@ pub struct Message {
     pub load_remote: bool,
 }
 
-/// A part of a picture on a page: its RGB pixels, zlib-compressed at once so a long thread stays small, and size.
-struct Strip {
-    data: Vec<u8>,
-    width: u32,
-    height: u32,
+/// The size of a page and the margin on each side, in points.
+pub(crate) struct Paper {
+    pub(crate) width: f64,
+    pub(crate) height: f64,
+    pub(crate) margin: f64,
 }
 
-/// Writes the PDF of `messages` under the `title` (the subject) to `path`. Waits for the remote images of the
-/// messages that load them, at most [`IMAGE_WAIT`] for all of them together.
+impl Paper {
+    /// The width and the height between the margins, in points.
+    fn room(&self) -> (f64, f64) {
+        (
+            self.width - 2.0 * self.margin,
+            self.height - 2.0 * self.margin,
+        )
+    }
+
+    /// The layout width of the mail in CSS px, which fills the page between the margins at 96 px per inch.
+    fn layout_width(&self) -> f32 {
+        (self.room().0 * 96.0 / 72.0) as f32
+    }
+
+    /// The height of a strip in points. Its width fills the page between the margins.
+    pub(crate) fn height_of(&self, strip: &Strip) -> f64 {
+        f64::from(strip.height) * self.room().0 / f64::from(strip.width)
+    }
+}
+
+/// A part of a picture on a page: its RGB pixels, zlib-compressed at once so a long thread stays small, and size.
+pub(crate) struct Strip {
+    pub(crate) data: Vec<u8>,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+/// Writes the PDF of `messages` under the `title` (the subject) to `path`.
 ///
 /// # Errors
 /// A message that cannot be laid out, or a file that cannot be written.
 pub fn save(renderer: &Renderer, title: &str, messages: &[Message], path: &Path) -> Result<()> {
+    let pages = lay_out(renderer, title, messages, &LETTER)?;
+    std::fs::write(path, write_pdf(title, &pages))
+        .map_err(|e| Error::Invalid(format!("cannot write {}: {e}", path.display())))
+}
+
+/// Lays out `messages` under the `title` as pages of `paper`. Waits for the remote images of the messages that load
+/// them, at most [`IMAGE_WAIT`] for all of them together.
+///
+/// # Errors
+/// No message, a message that cannot be laid out, or paper with less than [`MIN_ROOM`] between its margins.
+pub(crate) fn lay_out(
+    renderer: &Renderer,
+    title: &str,
+    messages: &[Message],
+    paper: &Paper,
+) -> Result<Vec<Vec<Strip>>> {
     if messages.is_empty() {
-        return Err(Error::Invalid("no message to save".into()));
+        return Err(Error::Invalid("no message to lay out".into()));
     }
+    let room = paper.room();
+    if room.0 < MIN_ROOM || room.1 < MIN_ROOM {
+        return Err(Error::Invalid(
+            "The paper is too small for an email.".into(),
+        ));
+    }
+    let width = paper.layout_width();
     // All bodies open first, so their images load together.
     let mut docs = Vec::with_capacity(messages.len());
     for (i, message) in messages.iter().enumerate() {
         let header = header_html(if i == 0 { Some(title) } else { None }, &message.header);
-        let header = RenderedDoc::new(renderer, &header, LAYOUT_WIDTH, SCALE, false, false)?;
+        let header = RenderedDoc::new(renderer, &header, width, SCALE, false, false)?;
         let body = RenderedDoc::open_mail(
             renderer,
             &message.body,
-            LAYOUT_WIDTH,
+            width,
             SCALE,
             message.load_remote,
             false,
@@ -82,16 +136,14 @@ pub fn save(renderer: &Renderer, title: &str, messages: &[Message], path: &Path)
     for (header, mut body) in docs {
         body.refresh()?;
         for doc in [&header, &body] {
-            paginate(doc, &mut pages, &mut used)?;
+            paginate(doc, paper, &mut pages, &mut used)?;
         }
     }
-    let pdf = write_pdf(title, &pages);
-    std::fs::write(path, pdf)
-        .map_err(|e| Error::Invalid(format!("cannot write {}: {e}", path.display())))
+    Ok(pages)
 }
 
 /// The zlib stream of `bytes`, as a Flate filter of the PDF reads it.
-fn deflate(bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn deflate(bytes: &[u8]) -> Vec<u8> {
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
     encoder.write_all(bytes).expect("in memory");
     encoder.finish().expect("in memory")
@@ -114,14 +166,19 @@ fn header_html(title: Option<&str>, lines: &[String]) -> String {
 
 /// Adds the picture of `doc` to the pages: on the last page while it has room, then on new pages. `used` is the
 /// height in points that the last page already holds.
-fn paginate(doc: &RenderedDoc, pages: &mut Vec<Vec<Strip>>, used: &mut f64) -> Result<()> {
+fn paginate(
+    doc: &RenderedDoc,
+    paper: &Paper,
+    pages: &mut Vec<Vec<Strip>>,
+    used: &mut f64,
+) -> Result<()> {
     let (width, height) = (doc.width_px(), doc.height_px());
     if width == 0 || height == 0 {
         return Ok(());
     }
     // A mail wider than the layout prints smaller, so all of it fits across the page.
-    let points_per_px = (PAGE.0 - 2.0 * MARGIN) / f64::from(width);
-    let room = PAGE.1 - 2.0 * MARGIN;
+    let (across, room) = paper.room();
+    let points_per_px = across / f64::from(width);
     let mut y = 0;
     while y < height {
         if room - *used < MIN_STRIP {
@@ -213,10 +270,10 @@ fn write_pdf(title: &str, pages: &[Vec<Strip>]) -> Vec<u8> {
         let first_image = page_id + 2;
         let mut content = String::new();
         let mut resources = String::new();
-        let mut top = PAGE.1 - MARGIN;
+        let mut top = LETTER.height - MARGIN;
         for (i, strip) in strips.iter().enumerate() {
-            let w = PAGE.0 - 2.0 * MARGIN;
-            let h = f64::from(strip.height) * w / f64::from(strip.width);
+            let w = LETTER.room().0;
+            let h = LETTER.height_of(strip);
             top -= h;
             content.push_str(&format!(
                 "q {w:.3} 0 0 {h:.3} {MARGIN:.3} {top:.3} cm /Im{i} Do Q\n"
@@ -226,8 +283,8 @@ fn write_pdf(title: &str, pages: &[Vec<Strip>]) -> Vec<u8> {
         objects.push(
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Contents {} 0 R /Resources << /XObject << {resources}>> >> >>",
-                PAGE.0,
-                PAGE.1,
+                LETTER.width,
+                LETTER.height,
                 page_id + 1
             )
             .into_bytes(),
@@ -331,6 +388,41 @@ mod tests {
         assert!(pdf[at..].starts_with(b"xref"));
         // A title with non-ASCII characters is UTF-16 hex.
         assert!(text.contains("/Title <FEFF"));
+    }
+
+    /// Printed pages follow the paper: every page stays inside the margins of a landscape sheet, and paper with no room
+    /// between its margins is an error.
+    #[test]
+    fn pages_fit_the_paper() {
+        let renderer = Renderer::new().unwrap();
+        let messages = [Message {
+            header: vec!["From: Ann <ann@example.com>".into()],
+            body: Prepared {
+                html: format!("<body>{}</body>", "<p>A line of the mail.</p>".repeat(100)),
+                ..Prepared::default()
+            },
+            load_remote: false,
+        }];
+        let landscape = Paper {
+            width: 792.0,
+            height: 612.0,
+            margin: 36.0,
+        };
+        let pages = lay_out(&renderer, "Notes", &messages, &landscape).unwrap();
+        assert!(pages.len() >= 2, "{} pages", pages.len());
+        for page in &pages {
+            let height: f64 = page.iter().map(|strip| landscape.height_of(strip)).sum();
+            assert!(height > 0.0 && height <= 540.01, "{height} points of 540");
+        }
+        // 10 in between the margins at 96 CSS px per inch, two device pixels each.
+        assert_eq!(pages[0][0].width, 1920);
+
+        let label = Paper {
+            width: 80.0,
+            height: 80.0,
+            margin: 36.0,
+        };
+        assert!(lay_out(&renderer, "Notes", &messages, &label).is_err());
     }
 
     /// The cut is at the lowest row of one color in the last quarter, and at the end when there is none.

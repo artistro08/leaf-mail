@@ -62,6 +62,7 @@ internal sealed class Shortcuts
         ("g then n", "Go to New Senders"),
         ("?", "Keyboard shortcuts"),
         ("Ctrl+K", "Command bar"),
+        ("Ctrl+P", "Print"),
         ("Ctrl+Shift+E", "Sweep the card"),
         ("Ctrl+Enter", "Send"),
     ];
@@ -94,6 +95,7 @@ internal sealed class Shortcuts
         "MarkRead"        => "Shift+I",
         "MarkUnread"      => "Shift+U",
         "Undo"            => "z",
+        "Print"           => "Ctrl+P",
         "GoTo_smart"      => "g then i",
         "GoTo_pinned"     => "g then s",
         "GoTo_sent"       => "g then t",
@@ -147,6 +149,7 @@ internal sealed class Shortcuts
                 ('R', false) => "Refresh",
                 ('E', true)  => "SweepCard",
                 ('Z', false) => "Undo",
+                ('P', false) => "Print",
                 _            => null,
             };
         }

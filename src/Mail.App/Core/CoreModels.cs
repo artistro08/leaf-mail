@@ -423,7 +423,26 @@ internal sealed record SavePdfRequest(uint Account, string Title, IReadOnlyList<
     public string Op { get; } = "save_pdf";
 }
 
-/// <summary>One message of <see cref="SavePdfRequest"/>.</summary>
+/// <summary>Prints messages of a conversation, in light colors. The reply is null, also when the printer asks for a file
+/// and the user cancels that.</summary>
+/// <param name="Account">The account of the messages.</param>
+/// <param name="Title">The name of the print job: the subject of the conversation.</param>
+/// <param name="Messages">The messages, oldest first.</param>
+/// <param name="Printer">The device context of the printer. It stays open.</param>
+/// <param name="Pages">The pages to print, or none for all of them.</param>
+/// <param name="Output">The file that a test run prints to, or null for the printer.</param>
+internal sealed record PrintRequest(uint Account, string Title, IReadOnlyList<PdfMessage> Messages, long Printer, IReadOnlyList<PageRange> Pages, string? Output)
+{
+    /// <summary>Gets the op name.</summary>
+    public string Op { get; } = "print";
+}
+
+/// <summary>Pages of <see cref="PrintRequest"/>, such as 2 to 4. The first page is 1.</summary>
+/// <param name="From">The first page.</param>
+/// <param name="To">The last page, which prints too.</param>
+internal readonly record struct PageRange(uint From, uint To);
+
+/// <summary>One message of <see cref="SavePdfRequest"/> or <see cref="PrintRequest"/>.</summary>
 /// <param name="Id">The message ID.</param>
 /// <param name="Header">The header lines, such as "From: Ann &lt;ann@example.com&gt;".</param>
 /// <param name="ShowImages">True to show the remote images, as the reader shows them for the message.</param>
@@ -1134,6 +1153,7 @@ internal sealed record GoogleEndpoints(string Auth, string Token, string Userinf
 [JsonSerializable(typeof(SettingsRequest))]
 [JsonSerializable(typeof(SaveAttachmentRequest))]
 [JsonSerializable(typeof(SavePdfRequest))]
+[JsonSerializable(typeof(PrintRequest))]
 [JsonSerializable(typeof(RenderOpenRequest))]
 [JsonSerializable(typeof(RenderResizeRequest))]
 [JsonSerializable(typeof(RenderSetDarkRequest))]
