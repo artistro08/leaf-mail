@@ -64,6 +64,9 @@ public sealed partial class MailListView : UserControl
 
     private (double Offset, (uint Account, long ThreadId)? Row, string? Bundle)? _pendingPlace;
 
+    // The thread that an undo brought back, and the last load that started before it. See ShowAgain.
+    private ((uint Account, long ThreadId) Thread, int After)? _broughtBack;
+
     // True when the list had the focus as a bundle page opened, so the load of the page gives it back.
     private bool _focusOnLoad;
     private List<SummaryItem> _rows = [];
@@ -240,9 +243,10 @@ public sealed partial class MailListView : UserControl
 
     /// <summary>
     /// Occurs after an action that the core can undo, with the text of the toast and the undo tokens. Accept all
-    /// and Block all of two accounts give one token for each account.
+    /// and Block all of two accounts give one token for each account. The thread is the one that left the list, which
+    /// the undo shows again, or null.
     /// </summary>
-    internal event Action<string, IReadOnlyList<ulong>, long>? UndoOffered;
+    internal event Action<string, IReadOnlyList<ulong>, long, (uint Account, long ThreadId)?>? UndoOffered;
 
     /// <summary>
     /// Shows a view and clears the search.
@@ -367,6 +371,16 @@ public sealed partial class MailListView : UserControl
         {
             _ = XamlHost.Dispatcher.TryEnqueue(DispatcherQueuePriority.Low, ApplyPlace);
         }
+    }
+
+    /// <summary>
+    /// Shows a thread that an undo brought back: the next load selects its row, and the split view opens it.
+    /// </summary>
+    /// <param name="thread">The account and the Gmail thread ID.</param>
+    internal void ShowAgain((uint Account, long ThreadId) thread)
+    {
+        _broughtBack = (thread, LoadStarts);
+        RequestReload();
     }
 
     // Selects and focuses the row of the place, and scrolls to its offset. In list mode the selection opens nothing.
@@ -534,7 +548,7 @@ public sealed partial class MailListView : UserControl
     internal Task RunOnMessage(string action, uint account, long id)
     {
         Task<UndoReply?> call = CoreClient.CallAsync<UndoReply>(new ActionRequest(account, action, (long[])[id]));
-        Offer(ActionText(action), call);
+        Offer(ActionText(action), null, call);
         return call;
     }
 
@@ -554,7 +568,7 @@ public sealed partial class MailListView : UserControl
     {
         List<SummaryItem> rows = Targets(row);
         KeepPlace(rows);
-        Offer($"Moved to {label}", [.. rows.GroupBy(item => item.Summary.Account).Select(account =>
+        Offer($"Moved to {label}", ThreadOf(rows), [.. rows.GroupBy(item => item.Summary.Account).Select(account =>
             CoreClient.CallAsync<UndoReply>(new MoveRequest(account.Key, account.Select(item => item.Id).ToArray(), label)))]);
     }
 
@@ -913,6 +927,7 @@ public sealed partial class MailListView : UserControl
         bool hadFocus = FocusedRow() is not null || _focusOnLoad;
         _focusOnLoad  = false;
         _rebuilding   = true;
+        bool again    = false;
         try
         {
             // A merge at the top shows new rows at the top, and the list stays at the top. Scrolled down, the rows on
@@ -950,7 +965,12 @@ public sealed partial class MailListView : UserControl
 
             // A place that waits for this load stays, also when the selection closes the thread.
             var place = _pendingPlace;
-            SelectAfterLoad();
+            again     = SelectBroughtBack();
+            if (!again)
+            {
+                SelectAfterLoad();
+            }
+
             _pendingPlace = place;
         }
         finally
@@ -960,7 +980,7 @@ public sealed partial class MailListView : UserControl
 
         // A kept row keeps its focus. A removed or changed row loses it, so the selected row gets it. The layout
         // makes the container of a changed row at once, so a key press that comes next finds the focus on it.
-        if (hadFocus && FocusedRow() is null)
+        if (hadFocus && (again || FocusedRow() is null))
         {
             List.UpdateLayout();
             RestoreFocus();
@@ -976,6 +996,34 @@ public sealed partial class MailListView : UserControl
         {
             ApplyPlace();
         }
+    }
+
+    // Selects the thread that an undo brought back, and opens it in the split view. A view without its row, or a multiple
+    // selection, stays as it is.
+    private bool SelectBroughtBack()
+    {
+        if (_broughtBack is not { } back || ShownLoad <= back.After)
+        {
+            return false;
+        }
+
+        _broughtBack = null;
+        int index    = IndexOfThread(back.Thread);
+        if (index < 0 || Selecting)
+        {
+            return false;
+        }
+
+        _fallbackIndex     = null;
+        _selectedThread    = back.Thread;
+        List.SelectedIndex = index;
+        List.ScrollIntoView(List.SelectedItem);
+        if (!_listMode)
+        {
+            Open((SummaryItem)List.Items[index]);
+        }
+
+        return true;
     }
 
     // Selects the row of the selected thread again, or the row in the place of a removed one. An arrow key or Back
@@ -1300,7 +1348,7 @@ public sealed partial class MailListView : UserControl
     internal void AcceptSender(SummaryItem row)
     {
         uint account = row.Summary.Account;
-        Offer(SenderText("accept", null), [CoreClient.CallAsync<UndoReply>(new SenderRequest(account, "accept", (string[])[row.Summary.FromAddress]))]);
+        Offer(SenderText("accept", null), null, [CoreClient.CallAsync<UndoReply>(new SenderRequest(account, "accept", (string[])[row.Summary.FromAddress]))]);
     }
 
 
@@ -1670,7 +1718,8 @@ public sealed partial class MailListView : UserControl
             text = $"{text} ({rows.Count} conversations)";
         }
 
-        Offer(text, [.. rows.GroupBy(row => row.Summary.Account).Select(account =>
+        bool leaves = action is "archive" or "trash" or "snooze" or "unsnooze" or "report_spam" or "not_spam" or "move_to_inbox";
+        Offer(text, leaves ? ThreadOf(rows) : null, [.. rows.GroupBy(row => row.Summary.Account).Select(account =>
             CoreClient.CallAsync<UndoReply>(new ActionRequest(account.Key, action, account.Select(row => row.Id).ToArray(), until)))]);
     }
 
@@ -1704,13 +1753,18 @@ public sealed partial class MailListView : UserControl
     /// <param name="address">The sender address.</param>
     /// <param name="category">The category for <c>set_category</c>.</param>
     internal void RunSender(string action, uint account, string address, string? category = null) =>
-        Offer(SenderText(action, category), CoreClient.CallAsync<UndoReply>(new SenderRequest(account, action, (string[])[address], category)));
+        Offer(SenderText(action, category), null, CoreClient.CallAsync<UndoReply>(new SenderRequest(account, action, (string[])[address], category)));
+
+    // The thread that the undo of an action on one row shows again. Unread mail that is not open has none, because
+    // opening it marks it read.
+    private (uint Account, long ThreadId)? ThreadOf(List<SummaryItem> rows) =>
+        rows is [{ IsDraft: false } row] && (!row.Summary.Unread || row.ThreadKey == _openThread) ? row.ThreadKey : null;
 
     // Waits for each call, then offers the undo of the tokens that came back, and shows the first error. Then the
     // list loads again. An action without text (read and unread) gets no toast. The time of the start goes with the
     // tokens, because the core sends the change to Gmail a fixed time after the call.
     // A UI entry point is async void. See Reload.
-    private async void Offer(string? text, params Task<UndoReply?>[] calls)
+    private async void Offer(string? text, (uint Account, long ThreadId)? thread, params Task<UndoReply?>[] calls)
     {
         long started   = Stopwatch.GetTimestamp();
         var tokens     = new List<ulong>();
@@ -1742,7 +1796,7 @@ public sealed partial class MailListView : UserControl
 
         if (text is not null && tokens.Count > 0)
         {
-            UndoOffered?.Invoke(text, tokens.ToArray(), started);
+            UndoOffered?.Invoke(text, tokens.ToArray(), started, thread);
         }
 
         RequestReload();
@@ -1898,7 +1952,7 @@ public sealed partial class MailListView : UserControl
     internal void Sweep(string section)
     {
         int count = _rows.Count(row => row.Summary.Section == section);
-        Offer($"Marked {count} conversation{(count == 1 ? "" : "s")} as done", CoreClient.CallAsync<UndoReply>(new SweepRequest(section, _scope)));
+        Offer($"Marked {count} conversation{(count == 1 ? "" : "s")} as done", null, CoreClient.CallAsync<UndoReply>(new SweepRequest(section, _scope)));
     }
 
     // When the action is on the selected row, the next load selects the row that takes its place. The rows that X
@@ -2161,7 +2215,7 @@ public sealed partial class MailListView : UserControl
             return;
         }
 
-        Offer(text, [.. senders.GroupBy(sender => sender.Account).Select(account =>
+        Offer(text, null, [.. senders.GroupBy(sender => sender.Account).Select(account =>
             CoreClient.CallAsync<UndoReply>(new SenderRequest(account.Key, action, (string[])[.. account.Select(sender => sender.Address)])))]);
     }
 

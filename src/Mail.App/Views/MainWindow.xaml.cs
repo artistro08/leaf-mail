@@ -88,20 +88,18 @@ public sealed partial class MainWindow : UserControl
     private int _reconnectCall;
     private bool _googleConfigured = true;
     private readonly Dictionary<uint, string> _reconnectErrors = [];
-    private IReadOnlyList<ulong> _undoTokens = (ulong[])[];
 
-    // True while _undoTokens belong to a held message (a send or a reaction): they end with the hold.
-    private bool _holdTokens;
+    // The actions of the session that Undo takes back, the newest last. See LastUndo.
+    private readonly List<UndoStep> _undoSteps = [];
 
-    // The reaction (message and emoji) whose hold the tokens belong to, so only its own chip undoes it.
-    private (long Id, string Emoji)? _heldReaction;
+    // The clicks on Undo that still run, so a fast second Z waits for the first. See OnUndoClick.
+    private int _undoClicks;
 
     // "Send emails by default from" (last_used or an address) and the address of the last send, for a new message.
     private string _defaultFrom = "last_used";
     private string _lastFrom    = "";
 
-    // The send toast: the compose that Undo opens again, and the start and length of the hold.
-    private ComposeState? _sentState;
+    // The start and the length of the hold that the send toast shows.
     private long _holdStarted;
     private TimeSpan _hold;
     private readonly Shortcuts _shortcuts = new();
@@ -182,15 +180,12 @@ public sealed partial class MainWindow : UserControl
         MailList.DraftRequested        += row => OpenCompose("draft", row.Summary.Id, row.Summary.Account, row.Summary.DraftId);
         MailList.BundleRequested       += section => _ = GoAsync(new NavEntry(NavKind.Bundle, _nav.Current.View, _scope, null, section, null, null));
         Reader.ReactionSent            += (token, holdMs, id, emoji) =>
-        {
-            ShowHoldToast("Reaction sent", token, holdMs);
-            _heldReaction = (id, emoji);
-        };
+            OfferUndo(new UndoStep("Reaction sent", (ulong[])[token], Stopwatch.GetTimestamp(), TimeSpan.FromMilliseconds(holdMs)) { Reaction = (id, emoji) });
         Reader.OwnReactionClicked      += (id, emoji) =>
         {
             // Your own chip undoes its own reaction while its hold runs; after the hold, or for another reaction, it does
             // nothing.
-            if (_heldReaction == (id, emoji) && _undoTokens.Count > 0)
+            if (LastUndo()?.Reaction == (id, emoji))
             {
                 OnUndoClick(UndoButton, new RoutedEventArgs());
             }
@@ -225,7 +220,7 @@ public sealed partial class MainWindow : UserControl
         MailList.SignInAgainRequested  += SignInAgain;
         MailList.LabelPickerRequested  += ShowLabelPicker;
         MailList.ActionCompleted       += RequestLabels;
-        MailList.UndoOffered           += ShowToast;
+        MailList.UndoOffered           += (text, tokens, started, thread) => OfferUndo(new UndoStep(text, tokens, started) { Thread = thread });
         _commands.Commands             = CommandList;
         _commands.Rank                 = id => (int)Math.Min(_commandUse.GetValueOrDefault(id), int.MaxValue);
         _commands.SearchMail           = Search;
@@ -268,7 +263,8 @@ public sealed partial class MainWindow : UserControl
         Reader.IsDraftOpen             = draftId => Drafts().Any(pane => pane.IsOpen && pane.DraftId == draftId);
         Reader.DraftEditRequested      += draft => OpenCompose("draft", draft.Id, draft.Account, draft.DraftId);
         Reader.DraftRemoved            += () => ShowToast("Draft removed");
-        Reader.DraftSent               += (token, holdMs) => ShowHoldToast("Message Sent", token, holdMs);
+        Reader.DraftSent               += (token, holdMs) =>
+            OfferUndo(new UndoStep("Message Sent", (ulong[])[token], Stopwatch.GetTimestamp(), TimeSpan.FromMilliseconds(holdMs)));
         ContactCard.Compose            = (account, to) => OpenCompose("new", null, account, to: to);
         ContactCard.Search             = SearchFor;
         ContactCard.RunSender          = (action, account, address, category) => MailList.RunSender(action, account, address, category);
@@ -1164,45 +1160,67 @@ public sealed partial class MainWindow : UserControl
     // earlier, so a late click still has time.
     private static readonly TimeSpan UndoWindow = TimeSpan.FromSeconds(4.5);
 
-    // One toast at a time: a new one replaces the old one and its tokens. It closes after 3 s, but not while the
-    // pointer or the keyboard focus is on it. It always closes when the undo window ends, measured from the start of
-    // the action. A toast without tokens only shows its text and keeps the tokens of the last action.
-    // The tokens of an action outlive its toast: Z, Ctrl+Z and the Undo command undo it any time in the session.
-    private void ShowToast(string text, IReadOnlyList<ulong> tokens, long started) => ShowToast(text, tokens, started, UndoWindow, null);
-
-    // A send toast (sent is not null) has the countdown ring and the divider, and stays for the whole window. A hold
-    // toast (a send, or hold: a reaction) stays for the window too, and its tokens end with it: a held message that
-    // went can't be undone.
-    private void ShowToast(string text, IReadOnlyList<ulong> tokens, long started, TimeSpan window, ComposeState? sent, bool hold = false)
+    /// <summary>
+    /// One action that Undo takes back.
+    /// </summary>
+    /// <param name="Text">The text of its toast.</param>
+    /// <param name="Tokens">The undo tokens of the core, one for each account of the action.</param>
+    /// <param name="Started">The <see cref="Stopwatch"/> time at which the action started.</param>
+    /// <param name="Hold">The hold of a message that the core sends later (a send or a reaction). It can't be undone after
+    /// it. Null for an action that stays undoable for the session.</param>
+    private sealed record UndoStep(string Text, IReadOnlyList<ulong> Tokens, long Started, TimeSpan? Hold = null)
     {
-        hold          = hold || sent is not null;
-        TimeSpan left = window - Stopwatch.GetElapsedTime(started);
-        if (left <= TimeSpan.Zero)
+        /// <summary>Gets the thread that the action took out of the list, which the undo shows again, or null.</summary>
+        public (uint Account, long ThreadId)? Thread { get; init; }
+
+        /// <summary>Gets the compose that the undo of a send opens again, or null.</summary>
+        public ComposeState? Sent { get; init; }
+
+        /// <summary>Gets the message and the emoji of a held reaction, so only its own chip undoes it, or null.</summary>
+        public (long Id, string Emoji)? Reaction { get; init; }
+
+        /// <summary>Gets the time left to show the toast of the action, zero or less when it is over.</summary>
+        public TimeSpan Left => (Hold ?? UndoWindow) - Stopwatch.GetElapsedTime(Started);
+    }
+
+    // The newest action that can still be undone. A held message that went drops out.
+    private UndoStep? LastUndo()
+    {
+        _ = _undoSteps.RemoveAll(step => step.Hold is not null && step.Left <= TimeSpan.Zero);
+        return _undoSteps.LastOrDefault();
+    }
+
+    // Adds an action to the undo steps and shows its toast. Z, Ctrl+Z and the Undo command undo the steps from the newest
+    // to the oldest at any time in the session, also after the toast. The toast of a held message stays for the whole
+    // hold, and a send toast (Sent) also has the countdown ring and the divider. A held message that went only says so.
+    private void OfferUndo(UndoStep step)
+    {
+        TimeSpan left = step.Left;
+        bool over     = left <= TimeSpan.Zero;
+        if (over && step.Hold is not null)
         {
-            tokens = hold ? (ulong[])[] : tokens;
-            left   = UndoWindow;
-            sent   = null;
-            hold   = false;
+            ShowToast(step.Text);
+            return;
         }
 
-        // A toast with only text keeps the tokens of the last action and what they undo: a held send keeps its compose
-        // state, so Z during a later text toast still reopens it.
-        if (tokens.Count > 0 || hold)
-        {
-            _undoTokens   = tokens;
-            _holdTokens   = hold;
-            _sentState    = sent;
-            _heldReaction = null;
-        }
+        _undoSteps.Add(step);
+        ShowToast(step.Text, over ? UndoWindow : left, undo: true, ring: step.Sent is not null, stays: step.Hold is not null);
+    }
 
+    private void ShowToast(string text) => ShowToast(text, UndoWindow, undo: false);
+
+    // One toast at a time: a new one replaces the old one. It closes after 3 s, but not while the pointer or the keyboard
+    // focus is on it, and always at the end of its time. One that stays closes only then.
+    private void ShowToast(string text, TimeSpan left, bool undo, bool ring = false, bool stays = false)
+    {
         UndoText.Text               = text;
-        UndoText.Margin             = new Thickness(0, 0, sent is null && tokens.Count > 0 ? 16 : 0, 0);
-        UndoButton.Visibility       = Shown(tokens.Count > 0);
-        UndoCountdownBox.Visibility = Shown(sent is not null);
-        UndoDivider.Visibility      = Shown(sent is not null);
+        UndoText.Margin             = new Thickness(0, 0, undo && !ring ? 16 : 0, 0);
+        UndoButton.Visibility       = Shown(undo);
+        UndoCountdownBox.Visibility = Shown(ring);
+        UndoDivider.Visibility      = Shown(ring);
         UndoToast.Visibility        = Visibility.Visible;
         _countdown.Stop();
-        if (sent is not null)
+        if (ring)
         {
             ShowCountdown();
             _countdown.Start();
@@ -1217,23 +1235,11 @@ public sealed partial class MainWindow : UserControl
         _undoDeadline.Interval = left;
         _undoDeadline.Start();
         _toastTimer.Stop();
-        if (!hold && !HasToastFocus())
+        if (!stays && !HasToastFocus())
         {
             _toastTimer.Start();
         }
     }
-
-    private void ShowToast(string text) => ShowToast(text, (ulong[])[], Stopwatch.GetTimestamp());
-
-    /// <summary>
-    /// Shows a toast with Undo for the hold of a message that the core sends later, such as "Reaction sent". The toast
-    /// stays for the whole hold, and its token ends with it, as a send's does.
-    /// </summary>
-    /// <param name="text">The text of the toast.</param>
-    /// <param name="token">The undo token of the held message.</param>
-    /// <param name="holdMs">The hold in milliseconds.</param>
-    internal void ShowHoldToast(string text, ulong token, ulong holdMs) =>
-        ShowToast(text, (ulong[])[token], Stopwatch.GetTimestamp(), TimeSpan.FromMilliseconds(holdMs), null, hold: true);
 
     // The core holds a sent message for the Undo Send Timer. The toast "Message Sent" stays for the whole hold, and
     // its ring runs from full to empty. A click anywhere on it undoes the send. Its account is now "Last used", as the
@@ -1243,7 +1249,7 @@ public sealed partial class MainWindow : UserControl
         _holdStarted = Stopwatch.GetTimestamp();
         _hold        = TimeSpan.FromMilliseconds(holdMs);
         _lastFrom    = AccountColors.EmailOf(state.Account);
-        ShowToast("Message Sent", (ulong[])[token], _holdStarted, _hold, state);
+        OfferUndo(new UndoStep("Message Sent", (ulong[])[token], _holdStarted, _hold) { Sent = state });
     }
 
     // The ring holds the part of the hold that is left, and the whole seconds left are in its middle.
@@ -1258,7 +1264,7 @@ public sealed partial class MainWindow : UserControl
     // Only the send toast itself undoes on a tap; a later text toast over a held send does not.
     private void OnUndoToastTapped(object sender, TappedRoutedEventArgs e)
     {
-        if (_sentState is not null && UndoCountdownBox.Visibility == Visibility.Visible)
+        if (UndoCountdownBox.Visibility == Visibility.Visible)
         {
             OnUndoClick(sender, e);
         }
@@ -1291,22 +1297,13 @@ public sealed partial class MainWindow : UserControl
 
     private bool HasToastFocus() => UndoButton.FocusState != FocusState.Unfocused;
 
-    // A toast that closes with the focus on Undo gives the focus back to the list. The tokens of an action stay (Z
-    // still undoes it); those of a hold end with it.
+    // A toast that closes with the focus on Undo gives the focus back to the list. Z still undoes its action.
     private void HideToast()
     {
         bool hadFocus = HasToastFocus();
         _toastTimer.Stop();
         _undoDeadline.Stop();
         _countdown.Stop();
-        if (_holdTokens)
-        {
-            _undoTokens   = (ulong[])[];
-            _holdTokens   = false;
-            _sentState    = null;
-            _heldReaction = null;
-        }
-
         UndoToast.Visibility = Visibility.Collapsed;
         _commands.Refresh();
         if (hadFocus)
@@ -1315,22 +1312,42 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    // Tries every token. The core sends a changed event after an undo, so the list loads again by itself. A change
-    // that already went to Gmail, or that a later action changed again, cannot be undone. When only some tokens fail,
-    // the toast says that part of the action was undone.
+    // Undoes the newest action, and one more action for each further click or key press that comes while it runs.
     // A UI entry point is async void. See LoadSettings.
     private async void OnUndoClick(object sender, RoutedEventArgs e)
     {
-        IReadOnlyList<ulong> tokens = _undoTokens;
-        ComposeState? sent          = _sentState;
+        if (++_undoClicks > 1)
+        {
+            return;
+        }
+
+        try
+        {
+            for (; _undoClicks > 0; _undoClicks--)
+            {
+                await UndoLastAsync();
+            }
+        }
+        finally
+        {
+            _undoClicks = 0;
+        }
+    }
+
+    // Tries every token of the newest action. The core sends a changed event after an undo, so the list loads again by
+    // itself. A held message that went, or a change that a later action changed again, cannot be undone. When only some
+    // tokens fail, the toast says that part of the action was undone. Else the toast offers the action before it.
+    private async Task UndoLastAsync()
+    {
+        if (_undoSteps.LastOrDefault() is not { } step)
+        {
+            return;
+        }
+
+        _undoSteps.RemoveAt(_undoSteps.Count - 1);
         HideToast();
-        _undoTokens   = (ulong[])[];
-        _holdTokens   = false;
-        _sentState    = null;
-        _heldReaction = null;
-        _commands.Refresh();
         var failures = new List<CoreException>();
-        foreach (ulong token in tokens)
+        foreach (ulong token in step.Tokens)
         {
             try
             {
@@ -1344,21 +1361,51 @@ public sealed partial class MainWindow : UserControl
 
         if (failures.Count == 0)
         {
-            if (sent is not null)
+            if (step.Sent is { } sent)
             {
                 await OpenUnsent(sent);
             }
 
             // An undone reaction leaves its chip, and an undone draft send turns its card on again.
-            Reader.DraftSendUndone(tokens);
+            Reader.DraftSendUndone(step.Tokens);
             Reader.RefreshOpen();
+            if (step.Thread is { } thread)
+            {
+                ShowUndone(thread);
+            }
+
+            if (LastUndo() is { } next)
+            {
+                ShowToast($"Undone. Next: {next.Text}", UndoWindow, undo: true);
+            }
+
             return;
         }
 
         bool gone = failures.All(ex => ex.Kind == "gone");
-        ShowToast(failures.Count == tokens.Count
+        ShowToast(failures.Count == step.Tokens.Count
             ? (gone ? "Can't undo anymore." : failures[0].Message)
             : (gone ? "Undid only part of it. The rest can't be undone anymore." : $"Undid only part of it. {failures[0].Message}"));
+    }
+
+    // Shows the thread that an undo brought back: the list selects it, so J and K go on from it, and it takes the place of
+    // an open thread page, such as the next thread that opened after Delete.
+    private void ShowUndone((uint Account, long ThreadId) thread)
+    {
+        if (_settingsShown)
+        {
+            return;
+        }
+
+        MailList.ShowAgain(thread);
+        if (!OnPage)
+        {
+            return;
+        }
+
+        NavEntry entry = _nav.Current with { Account = thread.Account, ThreadId = thread.ThreadId, Listed = false, FromList = true, Preview = false };
+        _nav.Replace(entry);
+        ShowThreadPage(entry, null);
     }
 
     // An undone send opens in the dock again, with the focus at the end of the body. The open compose closes first,
@@ -2680,7 +2727,7 @@ public sealed partial class MainWindow : UserControl
             case "Search":
                 return InputMode.Focus(SearchBox);
             case "Undo":
-                if (_undoTokens.Count > 0)
+                if (LastUndo() is not null)
                 {
                     OnUndoClick(UndoButton, new RoutedEventArgs());
                 }
@@ -2917,7 +2964,7 @@ public sealed partial class MainWindow : UserControl
 
         General("Compose", "Compose", "\uE70F", "new mail", "write", "email");
         General("Search", "Search", "\uE721", "find", "look for");
-        if (_undoTokens.Count > 0)
+        if (LastUndo() is not null)
         {
             General("Undo", "Undo", "\uE7A7", "revert", "take back");
         }
