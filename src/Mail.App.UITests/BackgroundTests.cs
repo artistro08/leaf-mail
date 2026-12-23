@@ -216,6 +216,25 @@ public sealed class BackgroundTests
     }
 
     /// <summary>
+    /// Issue 4: mail that arrived while Leaf Mail was closed shows no notification at the start. The next new mail
+    /// does.
+    /// </summary>
+    [TestMethod]
+    public void LaunchMailShowsNoNotification()
+    {
+        StartApp();
+        App.Navigate("NavDone");
+
+        App.LaunchAgain("--new-mail", "launch");
+        App.LaunchAgain("--new-senders", "1");
+
+        // The events come in order, so a notification of the first mail would be here before the second one.
+        JsonElement[] shown = WaitForNotifications(1);
+        Assert.AreEqual(1, shown.Length, "The mail of the start shows a notification.");
+        Assert.AreNotEqual("Carol White", shown[0].GetProperty("title").GetString());
+    }
+
+    /// <summary>
     /// User request: new mail from a sender that Gatekeeper holds, neither accepted nor blocked, shows a notification
     /// too.
     /// </summary>

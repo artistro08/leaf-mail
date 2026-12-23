@@ -383,7 +383,8 @@ public sealed partial class App : Application
 #if EnableTestHooks
     // Test commands of a second launch: --exit quits as Exit of the tray menu, --tray-menu opens the tray menu at the
     // pointer, --new-mail <n> brings new mail as a sync does (--new-mail code brings one mail with a one-time code, and
-    // --new-mail old-code the same mail sent 20 minutes ago, --new-mail-kind <kind> one mail of a shape for the
+    // --new-mail old-code the same mail sent 20 minutes ago, --new-mail launch one mail as the first sync after the
+    // start gets it, --new-mail-kind <kind> one mail of a shape for the
     // notification tests: preheader, image, attachment or nosubject), --new-senders <n> brings n threads from new senders for the
     // Gatekeeper strip, --read-elsewhere <account>:<thread> marks a thread read as
     // a sync does after a read in another client, --toast <arguments> clicks a notification, and
@@ -410,6 +411,12 @@ public sealed partial class App : Application
         if (TestHooks.ValueOf(args, "--new-mail") == "code")
         {
             MainWindow.AddDemoMail(code: true);
+            return true;
+        }
+
+        if (TestHooks.ValueOf(args, "--new-mail") == "launch")
+        {
+            MainWindow.AddDemoMail(launch: true);
             return true;
         }
 

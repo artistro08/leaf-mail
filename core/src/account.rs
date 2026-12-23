@@ -518,6 +518,8 @@ struct Shared {
     failed_sends: Mutex<HashSet<i64>>,
     /// Set when a send went to SMTP. The sync thread then syncs after `SEND_SETTLE`.
     delivered: AtomicBool,
+    /// Set by the first sync that got the mail after the start. Its new mail is mail that waited for the app.
+    caught_up: AtomicBool,
 }
 
 impl Shared {
@@ -1146,12 +1148,14 @@ fn guarded<R>(shared: &Shared, f: impl FnOnce() -> Result<R>) -> Option<R> {
 }
 
 /// One sync: waiting server changes, new mail, then snoozes that end. New mail that lands in the Smart Inbox
-/// gives one `new_mail` event with all its threads.
+/// gives one `new_mail` event with all its threads. The event of the first sync that works after the start has
+/// `launch` true.
 fn tick(shared: &Shared, store: &Store) {
     shared.status("syncing");
     let mut changed = false;
     let mut new_mail = Vec::new();
     let mut cleared = Vec::new();
+    let mut launch = false;
     let done = guarded(shared, || {
         store.unpark_sends(unix_now_ms())?;
         // A refused change does not stop the sync. Its error shows after the sync.
@@ -1160,6 +1164,8 @@ fn tick(shared: &Shared, store: &Store) {
             other => other,
         };
         let report = sync::run(&mut &*shared, store)?;
+        // A sync that fails, such as one before the Wi-Fi is up, leaves the waiting mail to the next one.
+        launch = !shared.caught_up.swap(true, Ordering::SeqCst);
         changed = report.changed;
         new_mail = with_code_text(store, store.new_mail(&report.new_mail, unix_now())?);
         cleared = report.cleared;
@@ -1171,7 +1177,7 @@ fn tick(shared: &Shared, store: &Store) {
     if changed {
         shared.changed();
     }
-    emit_new_mail(shared, &new_mail);
+    emit_new_mail(shared, &new_mail, launch);
     emit_mail_cleared(shared, cleared);
     match done {
         Some(Some(warning)) => {
@@ -1225,8 +1231,9 @@ fn with_code_text(store: &Store, new_mail: Vec<Summary>) -> Vec<(Summary, String
         .collect()
 }
 
-/// Sends one `new_mail` event with all the threads of `new_mail`. No threads send nothing.
-fn emit_new_mail(shared: &Shared, new_mail: &[(Summary, String, &'static str)]) {
+/// Sends one `new_mail` event with all the threads of `new_mail`. No threads send nothing. `launch` tells that the
+/// mail arrived before the app started, so it needs no notification.
+fn emit_new_mail(shared: &Shared, new_mail: &[(Summary, String, &'static str)], launch: bool) {
     if new_mail.is_empty() {
         return;
     }
@@ -1251,7 +1258,7 @@ fn emit_new_mail(shared: &Shared, new_mail: &[(Summary, String, &'static str)]) 
             })
         })
         .collect();
-    shared.emit(json!({"event": "new_mail", "threads": threads}));
+    shared.emit(json!({"event": "new_mail", "threads": threads, "launch": launch}));
 }
 
 /// Sends one `mail_cleared` event with `threads`: threads that have no unread mail in the inbox now, so their
@@ -1350,6 +1357,7 @@ impl Account {
                 seq: AtomicU64::new(0),
                 failed_sends: Mutex::new(HashSet::new()),
                 delivered: AtomicBool::new(false),
+                caught_up: AtomicBool::new(false),
             }),
             dir: dir.to_owned(),
             worker: Mutex::new(None),
@@ -2869,10 +2877,11 @@ impl Account {
     }
 
     /// Writes demo mail as `seed_with` does, then sends the `new_mail` event that a sync sends for the
-    /// messages with the Gmail ids that `seed` gives.
+    /// messages with the Gmail ids that `seed` gives. `launch` true sends it as the first sync after the start.
     #[cfg(feature = "test-fixtures")]
     pub(crate) fn seed_new_mail(
         &self,
+        launch: bool,
         seed: impl FnOnce(&Store) -> Result<Vec<u64>>,
     ) -> Result<()> {
         let new_mail = {
@@ -2881,7 +2890,7 @@ impl Account {
             with_code_text(&store, store.new_mail(&msgids, unix_now())?)
         };
         self.shared.changed();
-        emit_new_mail(&self.shared, &new_mail);
+        emit_new_mail(&self.shared, &new_mail, launch);
         Ok(())
     }
 
