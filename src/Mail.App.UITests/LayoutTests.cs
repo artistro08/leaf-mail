@@ -707,7 +707,7 @@ public sealed class LayoutTests
 
             var edges    = new Dictionary<string, double>
             {
-                ["title"]               = App.Find("TopBar.Title").BoundingRectangle.Left,
+                ["page icon"]           = App.Find("TopBar.Icon").BoundingRectangle.Left,
                 ["New senders"]         = Text(App.Find("Gatekeeper.Open"), "New senders").Left,
                 ["date"]                = Text(date, date.Name).Left,
                 ["timeline avatar"]     = Shown("Row_1_6", "Avatar_1_6"),
@@ -828,13 +828,12 @@ public sealed class LayoutTests
                 Assert.AreEqual(edges["Pinned avatar"], left, Math.Max(1, scale), $"{mode}: {name} is off the content edge: {all}.");
             }
 
-            // The page title, its scope, the date labels and "New senders" start on the avatar edge, 8 into the
+            // The icon of the page title, the date labels and "New senders" start on the avatar edge, 8 into the
             // cards.
             var headers = new Dictionary<string, int>
             {
-                ["title"] = App.Find("TopBar.Title").BoundingRectangle.Left,
-                ["scope"] = App.Find("TopBar.Subtitle").BoundingRectangle.Left,
-                ["date"]  = Text(date, date.Name).Left,
+                ["page icon"] = App.Find("TopBar.Icon").BoundingRectangle.Left,
+                ["date"]      = Text(date, date.Name).Left,
             };
             int cardEdge = App.Find("Row_1_2").BoundingRectangle.Left;
             string heads = string.Join(", ", headers.Select(header => $"{header.Key} {header.Value}"));
@@ -895,7 +894,7 @@ public sealed class LayoutTests
             OpenWithEnter("Bundle_notifications");
             App.Find("Page.Bundle_notifications");
             Rectangle group = App.Find("ListBack").BoundingRectangle;
-            int title       = App.Find("TopBar.Title").BoundingRectangle.Left;
+            int title       = App.Find("TopBar.Icon").BoundingRectangle.Left;
             Shot($"LayoutTests-group-{theme}.png", area);
 
             App.GoBack();

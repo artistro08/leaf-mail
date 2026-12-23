@@ -632,6 +632,9 @@ public sealed partial class CommandItem(string id, string title, string[] aliase
     /// <summary>Gets the visibility of the header text.</summary>
     public Visibility HeaderVisibility => IsHeader ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>Gets the visibility of the drawn Reply all icon. The other rows show their <see cref="Glyph"/>.</summary>
+    public Visibility ReplyAllVisibility => Id == "ReplyAll" ? Visibility.Visible : Visibility.Collapsed;
+
     /// <summary>Gets the visibility of the row content.</summary>
     public Visibility RowVisibility => IsHeader ? Visibility.Collapsed : Visibility.Visible;
 

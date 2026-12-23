@@ -249,7 +249,7 @@
                                     AutomationProperties.AutomationId="TopBar.Reply"
                                     AutomationProperties.Name="Reply"
                                     Click="OnReplyClick"
-                                    Content="&#xE8CA;"
+                                    Content="&#xE97A;"
                                     Style="{StaticResource TopBarButtonStyle}"
                                     Tag="reply"
                                     ToolTipService.ToolTip="Reply (R)" />
@@ -257,7 +257,8 @@
                                     AutomationProperties.AutomationId="TopBar.ReplyAll"
                                     AutomationProperties.Name="Reply all"
                                     Click="OnReplyClick"
-                                    Content="&#xE8C2;"
+                                    Content="Reply all"
+                                    ContentTemplate="{StaticResource ReplyAllIconTemplate}"
                                     Style="{StaticResource TopBarButtonStyle}"
                                     Tag="reply_all"
                                     ToolTipService.ToolTip="Reply all (A)" />
@@ -265,7 +266,7 @@
                                     AutomationProperties.AutomationId="TopBar.Forward"
                                     AutomationProperties.Name="Forward"
                                     Click="OnReplyClick"
-                                    Content="&#xE89C;"
+                                    Content="&#xEE35;"
                                     Style="{StaticResource TopBarButtonStyle}"
                                     Tag="forward"
                                     ToolTipService.ToolTip="Forward (F)" />

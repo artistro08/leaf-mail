@@ -1073,12 +1073,26 @@
             Fill="{ThemeResource SolidBackgroundFillColorBaseBrush}"
             Visibility="Collapsed" />
 
-        <!-- Page Header: the title with the scope under it. The title starts on the edge of the boxes (SetLayout).
-             On a group page Back takes that edge with its arrow (PageBackButtonStyle), and the title starts after it (PageEdge.AfterBack). The first line of the title is centered on Back. The 12 px under the
+        <!-- Page Header: the title with the scope under it. Its icon starts on the edge of the avatars (SetLayout).
+             On a group page Back takes that edge with its arrow (PageBackButtonStyle), and the icon of the title starts after it (PageEdge.AfterBack). The first line of the title is centered on Back. The 12 px under the
              scope keep the scroll line of the list clear of the text; the list then starts 4 px under the line, and the
              first block adds its own 8, so the room above and under the line looks the same. -->
         <Grid x:Name="PageHeader" Margin="16,11,16,12">
-            <StackPanel Margin="0,4,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Page Icon: the icon of the page in the pane or of its bundle row, beside the title and the scope. An Island,
+                 so UI Automation measures it. -->
+            <local:Island
+                Margin="0,4,12,0"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="TopBar.Icon">
+                <FontIcon x:Name="TitleGlyph" FontSize="20" />
+            </local:Island>
+
+            <StackPanel Grid.Column="1" Margin="0,4,0,0">
                 <TextBlock
                     x:Name="TitleText"
                     AutomationProperties.AutomationId="TopBar.Title"

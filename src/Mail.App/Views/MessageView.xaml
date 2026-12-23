@@ -336,21 +336,22 @@
                         x:Name="ReplyButton"
                         AutomationProperties.Name="Reply"
                         Click="OnReplyClick"
-                        Content="&#xE8CA;"
+                        Content="&#xE97A;"
                         Style="{StaticResource TopBarButtonStyle}"
                         Tag="reply" />
                     <Button
                         x:Name="ReplyAllButton"
                         AutomationProperties.Name="Reply all"
                         Click="OnReplyClick"
-                        Content="&#xE8C2;"
+                        Content="Reply all"
+                        ContentTemplate="{StaticResource ReplyAllIconTemplate}"
                         Style="{StaticResource TopBarButtonStyle}"
                         Tag="reply_all" />
                     <Button
                         x:Name="ForwardButton"
                         AutomationProperties.Name="Forward"
                         Click="OnReplyClick"
-                        Content="&#xE89C;"
+                        Content="&#xEE35;"
                         Style="{StaticResource TopBarButtonStyle}"
                         Tag="forward" />
                 </StackPanel>

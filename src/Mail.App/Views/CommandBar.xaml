@@ -162,6 +162,17 @@
                                     FontSize="20"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Glyph="{x:Bind Glyph}" />
+                                <!-- Reply all has a drawn icon, not a glyph -->
+                                <Viewbox
+                                    Width="20"
+                                    Height="20"
+                                    Visibility="{x:Bind ReplyAllVisibility}">
+                                    <ContentControl
+                                        Content="Reply all"
+                                        ContentTemplate="{StaticResource ReplyAllIconTemplate}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        IsTabStop="False" />
+                                </Viewbox>
 
                                 <!-- Title And Detail: one line, trimmed to the row -->
                                 <TextBlock
