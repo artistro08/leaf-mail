@@ -213,40 +213,6 @@
                     Spacing="8"
                     Visibility="Collapsed" />
 
-                <!-- Reply Buttons: after the last message, at the right, as the icon buttons of the top bar -->
-                <StackPanel
-                    x:Name="ReplyButtons"
-                    HorizontalAlignment="Right"
-                    Orientation="Horizontal"
-                    Spacing="2"
-                    Visibility="Collapsed">
-                    <Button
-                        x:Name="ReplyButton"
-                        AutomationProperties.AutomationId="ReaderReply"
-                        AutomationProperties.Name="Reply"
-                        Click="OnReplyClick"
-                        Content="&#xE8CA;"
-                        Style="{StaticResource TopBarButtonStyle}"
-                        Tag="reply"
-                        ToolTipService.ToolTip="Reply (R)" />
-                    <Button
-                        AutomationProperties.AutomationId="ReaderReplyAll"
-                        AutomationProperties.Name="Reply all"
-                        Click="OnReplyClick"
-                        Content="&#xE8C2;"
-                        Style="{StaticResource TopBarButtonStyle}"
-                        Tag="reply_all"
-                        ToolTipService.ToolTip="Reply all (Shift+R)" />
-                    <Button
-                        AutomationProperties.AutomationId="ReaderForward"
-                        AutomationProperties.Name="Forward"
-                        Click="OnReplyClick"
-                        Content="&#xE89C;"
-                        Style="{StaticResource TopBarButtonStyle}"
-                        Tag="forward"
-                        ToolTipService.ToolTip="Forward (F)" />
-                </StackPanel>
-
             </StackPanel>
         </ScrollViewer>
         <!-- /Conversation -->

@@ -12,7 +12,7 @@ using Windows.UI.Xaml.Media;
 namespace Mail.App.Views;
 
 /// <summary>
-/// Shows the open conversation: the subject and every message, oldest first, then Reply, Reply all and Forward.
+/// Shows the open conversation: the subject and every message, oldest first, each with Reply, Reply all and Forward.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,9 +24,9 @@ namespace Mail.App.Views;
 /// <c>thread</c> call marks the messages read, and the list then reloads from the <c>changed</c> event.
 /// </para>
 /// <para>
-/// Reply, Reply all and Forward ask the window for an answer, <see cref="ReplyRequested"/>, which opens in the dock of
-/// the window. The top bar of the window has the actions of the open thread. The reader gives the message to answer,
-/// <see cref="ReplyId"/>, which is null in Trash and Spam.
+/// Reply, Reply all and Forward at the bottom of a message ask the window for an answer to that message,
+/// <see cref="ReplyRequested"/>, which opens in the dock of the window. The top bar of the window has the actions of the
+/// open thread, and its Reply answers the newest message, <see cref="ReplyId"/>, which is null in Trash and Spam.
 /// </para>
 /// <para>
 /// A thread page of the window shows the reader over the full island.
@@ -169,8 +169,8 @@ public sealed partial class ReaderPane : UserControl
     }
 
     /// <summary>
-    /// Occurs when the user asks for an answer to the newest message, with the kind (<c>reply</c>, <c>reply_all</c>
-    /// or <c>forward</c>), the message and its account.
+    /// Occurs when the user asks for an answer to a message, with the kind (<c>reply</c>, <c>reply_all</c> or
+    /// <c>forward</c>), the message and its account.
     /// </summary>
     internal event Action<string, long, uint>? ReplyRequested;
 
@@ -321,7 +321,6 @@ public sealed partial class ReaderPane : UserControl
         _focusOnLoad = false;
         _slack       = 0;
         ReplyId      = null;
-        ReplyButtons.Visibility = Visibility.Collapsed;
         MessageList.Children.Clear();
         ShowDrafts(null);
         ErrorBar.IsOpen = false;
@@ -387,16 +386,25 @@ public sealed partial class ReaderPane : UserControl
 
         _current = FocusedIndex;
         MarkCurrent();
-        ReplyId                 = row.View == NavItems.Trash || row.IsSpam || preview ? null : reply.Messages[^1].Id;
-        ReplyAccount            = row.Summary.Account;
-        ReplyButtons.Visibility = ReplyId is null ? Visibility.Collapsed : Visibility.Visible;
+        ReplyId      = row.View == NavItems.Trash || row.IsSpam || preview ? null : reply.Messages[^1].Id;
+        ReplyAccount = row.Summary.Account;
+        ShowReplyButtons();
         ShowDrafts(preview ? null : reply.Drafts, reply.Messages.All(message => message.Images == "allow"));
-        _pin                    = Pin.Focus;
+        _pin = Pin.Focus;
         _host.UpdateLayout();
         FollowPin();
         if (_focusOnLoad)
         {
             FocusConversation();
+        }
+    }
+
+    // Each message answers itself. The newest one also has the keys and the top bar, so it changes with a new message.
+    private void ShowReplyButtons()
+    {
+        foreach (MessageView view in MessageList.Children.OfType<MessageView>())
+        {
+            view.ShowReplyButtons(ReplyId is not null, newest: view.MessageId == ReplyId);
         }
     }
 
@@ -427,6 +435,7 @@ public sealed partial class ReaderPane : UserControl
         view.ShowReactions(message.Reactions, message.CanReact && _canReact);
         view.ReactRequested     += React;
         view.OwnReactionClicked += (id, emoji) => OwnReactionClicked?.Invoke(id, emoji);
+        view.ReplyRequested     += (kind, id) => ReplyRequested?.Invoke(kind, id, ReplyAccount);
         view.ColorsChanged    += () => ColorsChanged?.Invoke();
         view.HeaderCollapsing += KeepInPlace;
         view.Opened           += DropSlack;
@@ -551,6 +560,8 @@ public sealed partial class ReaderPane : UserControl
             ReplyId = reply.Messages[^1].Id;
         }
 
+        ShowReplyButtons();
+
         if (_pin == Pin.Focus && added >= 0)
         {
             FocusedIndex = added;
@@ -580,9 +591,7 @@ public sealed partial class ReaderPane : UserControl
 
         _focusOnLoad = false;
 
-        Control? target = FocusManager.FindFirstFocusableElement(MessageList.Children[_current]) as Control
-            ?? (ReplyButtons.Visibility == Visibility.Visible ? ReplyButton : null);
-        return target is not null && InputMode.Focus(target);
+        return FocusManager.FindFirstFocusableElement(MessageList.Children[_current]) is Control target && InputMode.Focus(target);
     }
 
     // The focus that waited for a conversation that did not come goes to Back.
@@ -790,14 +799,6 @@ public sealed partial class ReaderPane : UserControl
 
     // The place of an element in the content of the scroller.
     private double TopOf(UIElement element) => element.TransformToVisual(_host).TransformPoint(default).Y + _host.VerticalOffset;
-
-    private void OnReplyClick(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is string kind)
-        {
-            Reply(kind);
-        }
-    }
 
     /// <summary>
     /// Saves the open conversation as a PDF, as Spark does: asks where, then the core writes each message, oldest first,
