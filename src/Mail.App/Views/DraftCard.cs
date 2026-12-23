@@ -29,8 +29,7 @@ internal sealed partial class DraftCard : UserControl
     /// Creates the card of a draft.
     /// </summary>
     /// <param name="draft">The draft from the <c>thread</c> reply.</param>
-    /// <param name="showImages">True to load the remote images of the draft, as its thread does.</param>
-    internal DraftCard(ThreadDraft draft, bool showImages)
+    internal DraftCard(ThreadDraft draft)
     {
         Draft     = draft;
         string id = draft.Id.ToString(CultureInfo.InvariantCulture);
@@ -98,7 +97,7 @@ internal sealed partial class DraftCard : UserControl
         };
         var stack = new StackPanel();
         stack.Children.Add(row);
-        stack.Children.Add(NewContent(draft, id, showImages));
+        stack.Children.Add(NewContent(draft, id));
         card.Children.Add(stack);
         AutomationProperties.SetAutomationId(card, "DraftCard_" + id);
         AutomationProperties.SetName(card, "Draft, " + recipients.Text);
@@ -138,7 +137,7 @@ internal sealed partial class DraftCard : UserControl
     // Content: the body as a message body shows. A plain-text draft shows its new text in the app font; an HTML draft
     // renders on its own canvas and paper with the quoted history rolled up, as it will go out. A body that can't
     // render shows the snippet. A click on the content opens the draft, as Edit does.
-    private Border NewContent(ThreadDraft draft, string id, bool showImages)
+    private Border NewContent(ThreadDraft draft, string id)
     {
         var paper = new Border
         {
@@ -154,7 +153,7 @@ internal sealed partial class DraftCard : UserControl
         else
         {
             paper.Padding = new Thickness(20, 16, 20, 16);
-            var canvas    = new MailCanvas(draft.Account, draft.Id, showImages) { QuoteShown = false };
+            var canvas    = new MailCanvas(draft.Account, draft.Id) { QuoteShown = false };
             canvas.ColorsChanged += () => paper.Background = new SolidColorBrush(canvas.Paper);
             canvas.Failed        += _ =>
             {

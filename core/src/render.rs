@@ -2956,7 +2956,6 @@ mod tests {
         let r = Renderer::new().unwrap();
         let body = Prepared {
             html: format!("<p>Html marker</p>{}", "<span>x</span>".repeat(40_000)),
-            has_remote_images: false,
             text: Some("Plain marker".into()),
             direct_write: false,
         };

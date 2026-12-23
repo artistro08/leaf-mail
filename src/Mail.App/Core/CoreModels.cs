@@ -445,21 +445,19 @@ internal readonly record struct PageRange(uint From, uint To);
 /// <summary>One message of <see cref="SavePdfRequest"/> or <see cref="PrintRequest"/>.</summary>
 /// <param name="Id">The message ID.</param>
 /// <param name="Header">The header lines, such as "From: Ann &lt;ann@example.com&gt;".</param>
-/// <param name="ShowImages">True to show the remote images, as the reader shows them for the message.</param>
-internal sealed record PdfMessage(long Id, IReadOnlyList<string> Header, bool ShowImages);
+internal sealed record PdfMessage(long Id, IReadOnlyList<string> Header);
 
 /// <summary>Lays out a message for tiles. The reply is <see cref="RenderDoc"/>.</summary>
 /// <param name="Account">The account of the message.</param>
 /// <param name="Id">The message ID.</param>
 /// <param name="Width">The viewport width in DIPs. 1 CSS px is 1 DIP, and the content is never scaled to fit.</param>
 /// <param name="Scale">The device pixels for each DIP.</param>
-/// <param name="ShowImages">True to load remote images. Offline, the core never loads them.</param>
 /// <param name="Dark">True to show dark colors. Mail that is already dark keeps its colors.</param>
 /// <param name="Signature">A stored signature to lay out in place of the message, or null.</param>
 /// <param name="ShowQuote">False to hide the quoted history of the message. The reply tells whether it has one.</param>
 /// <param name="DirectWrite">True when the Direct2D presenter draws the document: text then measures with
 /// DirectWrite, and the tiles draw no text.</param>
-internal sealed record RenderOpenRequest(uint Account, long Id, float Width, float Scale, bool ShowImages, bool Dark, SignatureDoc? Signature = null, bool ShowQuote = true, bool DirectWrite = false)
+internal sealed record RenderOpenRequest(uint Account, long Id, float Width, float Scale, bool Dark, SignatureDoc? Signature = null, bool ShowQuote = true, bool DirectWrite = false)
 {
     /// <summary>Gets the op name.</summary>
     public string Op { get; } = "render_open";
@@ -883,9 +881,6 @@ internal sealed record ThreadDraft(uint Account, long Id, string DraftId, IReadO
 /// <param name="Attachments">The attachments.</param>
 /// <param name="Account">The account of the message.</param>
 /// <param name="Text">The text of plain-text mail, or null for HTML mail, which the canvas draws.</param>
-/// <param name="Images">
-/// <c>allow</c> to load remote images at once, or <c>block</c> to keep them hidden until Show images.
-/// </param>
 /// <param name="Quote">The trailing quoted history of plain-text mail, apart from <paramref name="Text"/>, or null.</param>
 /// <param name="Reactions">The Gmail reactions to the message, folded into it from the thread, or null.</param>
 /// <param name="CanReact">True when Gmail takes a reaction to the message.</param>
@@ -902,7 +897,6 @@ internal sealed record ThreadMessage(
     IReadOnlyList<Attachment> Attachments,
     uint Account,
     string? Text,
-    string Images = "block",
     string? Quote = null,
     IReadOnlyList<Reaction>? Reactions = null,
     bool CanReact = false);
@@ -956,14 +950,13 @@ internal sealed record Settings(bool Gatekeeper, string ViewMode = "split", IRea
 /// The content width in DIPs: the width of the request, or more when the content is wider. A tile row has
 /// <c>ceil(Width * scale)</c> pixels.
 /// </param>
-/// <param name="HasRemoteImages">True when the message has remote images that did not load.</param>
 /// <param name="Paper">The paper under the mail as <c>#rrggbb</c>.</param>
 /// <param name="Dark">True when the tiles show dark colors. False for mail that is already dark.</param>
 /// <param name="AlreadyDark">True when the mail is dark by itself, also when dark colors were not asked for.</param>
 /// <param name="HasQuote">True when the message has quoted history that trails it, shown or hidden.</param>
 /// <param name="QuoteTop">The top of the 32 DIP gap before shown history in device pixels, or null.</param>
 /// <param name="Cut">True when the message was too long to lay out and its text was cut, so not all of it shows.</param>
-internal sealed record RenderDoc(ulong Doc, uint Height, float Width, bool HasRemoteImages, string Paper = "#ffffff", bool Dark = false, bool AlreadyDark = false, bool HasQuote = false, uint? QuoteTop = null, bool Cut = false);
+internal sealed record RenderDoc(ulong Doc, uint Height, float Width, string Paper = "#ffffff", bool Dark = false, bool AlreadyDark = false, bool HasQuote = false, uint? QuoteTop = null, bool Cut = false);
 
 /// <summary>The colors of a document after <see cref="RenderSetDarkRequest"/>.</summary>
 /// <param name="Paper">The paper under the mail as <c>#rrggbb</c>.</param>

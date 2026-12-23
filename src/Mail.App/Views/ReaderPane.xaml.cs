@@ -34,7 +34,7 @@ namespace Mail.App.Views;
 /// <para>
 /// A row of New Senders opens as a read-only Gatekeeper preview, as in Spark: the top of the reader names the sender,
 /// a sender card has the Accept, Accept and open and Block buttons, and the subject, the messages and the attachments follow. The
-/// <c>thread</c> call has <c>peek</c>, so nothing is marked read, and remote images stay off with no Show images bar.
+/// <c>thread</c> call has <c>peek</c>, so nothing is marked read.
 /// The window runs the actions of the card, <see cref="PreviewActionRequested"/>.
 /// </para>
 /// </remarks>
@@ -390,7 +390,7 @@ public sealed partial class ReaderPane : UserControl
         ReplyId                 = row.View == NavItems.Trash || row.IsSpam || preview ? null : reply.Messages[^1].Id;
         ReplyAccount            = row.Summary.Account;
         ReplyButtons.Visibility = ReplyId is null ? Visibility.Collapsed : Visibility.Visible;
-        ShowDrafts(preview ? null : reply.Drafts, reply.Messages.All(message => message.Images == "allow"));
+        ShowDrafts(preview ? null : reply.Drafts);
         _pin                    = Pin.Focus;
         _host.UpdateLayout();
         FollowPin();
@@ -537,7 +537,7 @@ public sealed partial class ReaderPane : UserControl
             }
         }
 
-        ShowDrafts(preview ? null : reply.Drafts, reply.Messages.All(message => message.Images == "allow"));
+        ShowDrafts(preview ? null : reply.Drafts);
         if (added < 0 && removed == 0)
         {
             return;
@@ -801,9 +801,8 @@ public sealed partial class ReaderPane : UserControl
 
     /// <summary>
     /// Saves the open conversation as a PDF, as Spark does: asks where, then the core writes each message, oldest first,
-    /// under its From, To and Date lines, in light colors. The remote images of a message show when the reader shows
-    /// them. A test run writes <c>saved.pdf</c> in its data folder with no dialog. When the save fails, the empty file
-    /// that the picker made is deleted.
+    /// under its From, To and Date lines, in light colors. A test run writes <c>saved.pdf</c> in its data folder with no
+    /// dialog. When the save fails, the empty file that the picker made is deleted.
     /// </summary>
     // A UI entry point is async void, so an error other than a CoreException goes to the UI synchronization context.
     internal async void SaveAsPdf()
@@ -995,8 +994,8 @@ public sealed partial class ReaderPane : UserControl
 
     // A card for each draft of the thread, under the messages, with its content. Null or none hides the list. A card
     // whose draft did not change stays, so a refresh does not render its content again; a saved draft is a new draft
-    // id, so an autosave or a Gmail change gives a new card. Its images load as those of the thread do (`showImages`).
-    private void ShowDrafts(IReadOnlyList<ThreadDraft>? drafts, bool showImages = false)
+    // id, so an autosave or a Gmail change gives a new card.
+    private void ShowDrafts(IReadOnlyList<ThreadDraft>? drafts)
     {
         // A draft that left its thread was sent, so its send is not queued anymore.
         if (drafts is not null)
@@ -1020,7 +1019,7 @@ public sealed partial class ReaderPane : UserControl
                 continue;
             }
 
-            var card              = new DraftCard(draft, showImages);
+            var card              = new DraftCard(draft);
             card.EditRequested   += shown => DraftEditRequested?.Invoke(shown.Draft);
             card.DeleteRequested += DeleteDraft;
             card.SendRequested   += SendDraft;

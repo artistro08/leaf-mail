@@ -1967,9 +1967,9 @@ impl Store {
             .unwrap_or(false))
     }
 
-    /// Returns true when the newest mail of `email` loads no remote images (see `images_blocked`), or when there is
-    /// no mail of `email`.
-    pub fn sender_images_blocked(&self, email: &str, now: i64) -> Result<bool> {
+    /// Returns true when the newest mail of `email` is untrusted (see `untrusted`), or when there is no mail of
+    /// `email`.
+    pub fn sender_untrusted(&self, email: &str, now: i64) -> Result<bool> {
         let newest: Option<(i64, String)> = self
             .conn
             .query_row(
@@ -1985,7 +1985,7 @@ impl Store {
             "spam" => Mailbox::Spam,
             _ => Mailbox::All,
         };
-        self.images_blocked(thread, mailbox, now)
+        self.untrusted(thread, mailbox, now)
     }
 
     /// Deletes all contacts.
@@ -2406,15 +2406,15 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Returns true when the remote images of a thread must not load at once: the thread is in Spam, all in Trash,
+    /// Returns true when the logo of the sender of a thread must not be looked up: the thread is in Spam, all in Trash,
     /// in New Senders, has the user label `Blocked`, or comes from a blocked sender.
-    pub fn images_blocked(&self, thread_id: i64, mailbox: Mailbox, now: i64) -> Result<bool> {
+    fn untrusted(&self, thread_id: i64, mailbox: Mailbox, now: i64) -> Result<bool> {
         if mailbox == Mailbox::Spam {
             return Ok(true);
         }
         let trash = has_label("\\Trash");
         let blocked = has_label("Blocked");
-        // Trash counts only when the whole thread is in it: one deleted old message keeps the images of the rest.
+        // Trash counts only when the whole thread is in it, not for one deleted old message.
         let held: bool = self.conn.query_row(
             &format!(
                 "SELECT EXISTS (SELECT 1 FROM messages m LEFT JOIN senders s ON s.address = m.from_address
@@ -3166,20 +3166,19 @@ mod tests {
         assert_eq!(store.list(&View::Smart, NOW).unwrap()[0].thread_count, 1);
     }
 
-    /// One deleted old message of a thread in the inbox keeps the images of the thread on. A thread all in Trash has
-    /// them off.
+    /// One deleted old message of a thread in the inbox keeps the thread trusted. A thread all in Trash is not.
     #[test]
-    fn one_trashed_message_keeps_thread_images() {
+    fn one_trashed_message_keeps_thread_trusted() {
         let store = Store::open_in_memory().unwrap();
         store
             .upsert_message(&msg(1, 1, 1, &["\\Trash"], 100, "friend"))
             .unwrap();
-        assert!(store.images_blocked(1, Mailbox::All, NOW).unwrap());
+        assert!(store.untrusted(1, Mailbox::All, NOW).unwrap());
 
         store
             .upsert_message(&msg(2, 1, 2, &["\\Inbox"], 200, "friend"))
             .unwrap();
-        assert!(!store.images_blocked(1, Mailbox::All, NOW).unwrap());
+        assert!(!store.untrusted(1, Mailbox::All, NOW).unwrap());
     }
 
     /// A thread with new mail of a known sender and of a held one notifies once, for the newer mail.
@@ -3215,9 +3214,9 @@ mod tests {
         block(&store, "stranger@example.com");
         assert!(store.list(&View::NewSenders, NOW).unwrap().is_empty());
         assert_eq!(store.new_sender_count(NOW).unwrap(), 0);
-        // Out of New senders, the mail stays out of the Smart Inbox too, with its images off.
+        // Out of New senders, the mail stays out of the Smart Inbox too, and stays untrusted.
         assert!(smart(&store, NOW).is_empty());
-        assert!(store.images_blocked(1, Mailbox::All, NOW).unwrap());
+        assert!(store.untrusted(1, Mailbox::All, NOW).unwrap());
     }
 
     /// Mail that came before the block leaves the Smart Inbox at once, and mail of the sender that comes

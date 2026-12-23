@@ -1790,14 +1790,6 @@ impl Account {
         if rows.is_empty() {
             return Err(Error::NotFound(format!("thread {thread_id} not found")));
         }
-        let images = if peek
-            || trashed
-            || lock(&self.shared.store).images_blocked(thread_id, mailbox, unix_now())?
-        {
-            "block"
-        } else {
-            "allow"
-        };
         let account = self.number();
         let mut parsed_rows = Vec::with_capacity(rows.len());
         let mut fetch = true;
@@ -1885,7 +1877,6 @@ impl Account {
                 "snippet": row.snippet,
                 "text": text,
                 "quote": quote,
-                "images": images,
                 "attachments": parsed.attachments.iter().map(|a| json!({
                     "account": account, "index": a.index, "name": a.name, "size": a.size, "mime": a.mime,
                 })).collect::<Vec<_>>(),

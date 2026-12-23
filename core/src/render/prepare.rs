@@ -1,6 +1,6 @@
 //! Turns a parsed message into safe HTML for the renderer (html5ever and litehtml).
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::fmt::Write;
 
 use base64::Engine;
@@ -23,8 +23,6 @@ const REMOVED_ELEMENTS: &str =
 pub struct Prepared {
     /// The safe HTML.
     pub html: String,
-    /// The message references remote images.
-    pub has_remote_images: bool,
     /// The text/plain part of the sender: the document shows it when the HTML is too big. See `render::too_big`.
     pub text: Option<String>,
     /// True to measure the text with DirectWrite, for the Direct2D presenter of the app. The tiles then draw
@@ -35,7 +33,8 @@ pub struct Prepared {
 /// Makes safe HTML from a message.
 ///
 /// Plain text goes into a `<pre>` with links. Scripts, event attributes, frames and form actions are removed.
-/// Image URLs stay only as `data:`, resolved `cid:`, and `http`/`https` when `show_images` is true.
+/// Image URLs stay only as `data:`, resolved `cid:`, and `http`/`https` when `show_images` is true. Only an offline
+/// core (test runs) gives false.
 /// The result starts with `<!DOCTYPE html>`, so the parser always uses HTML mode. See [`html_doctype`].
 pub fn to_html(p: &Parsed, show_images: bool) -> Prepared {
     let prepared = rewrite(p, show_images);
@@ -81,7 +80,6 @@ pub(crate) fn rewrite(p: &Parsed, show_images: bool) -> Prepared {
     let urls = Urls {
         inline: &p.inline,
         show_images,
-        remote: Cell::new(false),
     };
     let style_text = RefCell::new(String::new());
 
@@ -117,7 +115,6 @@ pub(crate) fn rewrite(p: &Parsed, show_images: bool) -> Prepared {
             if show_images || !is_remote(&src) {
                 return Ok(());
             }
-            urls.remote.set(true);
             let alt = el.get_attribute("alt").unwrap_or_default();
             let alt = alt.trim();
             // The attribute value keeps its entities, so only the tag brackets need escapes.
@@ -215,7 +212,6 @@ pub(crate) fn rewrite(p: &Parsed, show_images: bool) -> Prepared {
     });
     Prepared {
         html,
-        has_remote_images: urls.remote.get(),
         text: p.text.clone(),
         direct_write: false,
     }
@@ -251,11 +247,10 @@ fn is_remote(url: &str) -> bool {
 struct Urls<'p> {
     inline: &'p [Inline],
     show_images: bool,
-    remote: Cell<bool>,
 }
 
 impl Urls<'_> {
-    /// Returns the URL to keep, or `None` to remove it. Records remote URLs.
+    /// Returns the URL to keep, or `None` to remove it.
     fn image(&self, url: &str) -> Option<String> {
         let url = url.trim();
         let (scheme, rest) = url.split_once(':')?;
@@ -270,10 +265,7 @@ impl Urls<'_> {
                     STANDARD.encode(&part.data)
                 ))
             }
-            "http" | "https" => {
-                self.remote.set(true);
-                self.show_images.then(|| url.to_owned())
-            }
+            "http" | "https" => self.show_images.then(|| url.to_owned()),
             _ => None,
         }
     }
@@ -504,29 +496,24 @@ mod tests {
         let out = to_html(&p, false);
         assert!(out.html.contains(r#"src="data:image/png;base64,AQID""#));
         assert!(!out.html.contains("cid:"));
-        assert!(!out.has_remote_images);
     }
 
     #[test]
-    fn prepare_blocks_remote_images_and_reports_them() {
+    fn prepare_blocks_remote_images_offline() {
         let p = html(concat!(
             r#"<img src="https://t.example/p.gif" srcset="https://t.example/p2.gif 2x">"#,
             r#"<div style="background:url('http://t.example/bg.png') red">x</div>"#,
             r#"<style>body{background-image:url(https://t.example/b.png)}</style>"#,
         ));
         let blocked = to_html(&p, false);
-        assert!(blocked.has_remote_images);
         assert!(!blocked.html.contains("t.example"), "{}", blocked.html);
         assert!(blocked.html.contains("red"));
 
         let shown = to_html(&p, true);
-        assert!(shown.has_remote_images);
         assert!(shown.html.contains(r#"src="https://t.example/p.gif""#));
         assert!(shown.html.contains("https://t.example/p2.gif 2x"));
         assert!(shown.html.contains("http://t.example/bg.png"));
         assert!(shown.html.contains("https://t.example/b.png"));
-
-        assert!(!to_html(&html("<p>no images</p>"), false).has_remote_images);
     }
 
     #[test]
@@ -535,7 +522,6 @@ mod tests {
             r#"<p>a<img src="https://t.example/p.gif" alt="Logo &amp; <b>" width="600" height="200">b</p>"#,
         );
         let blocked = to_html(&p, false);
-        assert!(blocked.has_remote_images);
         assert!(!blocked.html.contains("t.example"), "{}", blocked.html);
         let logo = placeholder(600, 200, true);
         assert!(

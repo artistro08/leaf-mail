@@ -132,7 +132,6 @@ internal sealed partial class MailCanvas : Grid
     private ScrollViewer? _scroller;
     private XamlRoot? _root;
     private bool _loaded;
-    private bool _showImages;
     private bool _opening;
 
     // The newest render_changed that came while an open still waited for its reply, so its document was not shown yet.
@@ -242,13 +241,11 @@ internal sealed partial class MailCanvas : Grid
     /// </summary>
     /// <param name="account">The account of the message.</param>
     /// <param name="messageId">The message ID.</param>
-    /// <param name="showImages">True to load remote images at once.</param>
-    public MailCanvas(uint account, long messageId, bool showImages)
+    public MailCanvas(uint account, long messageId)
     {
-        _account    = account;
-        _messageId  = messageId;
-        _showImages = showImages;
-        Background  = new SolidColorBrush(Paper);
+        _account   = account;
+        _messageId = messageId;
+        Background = new SolidColorBrush(Paper);
         AutomationProperties.SetAutomationId(this, "MailCanvas_" + messageId.ToString(CultureInfo.InvariantCulture));
         AutomationProperties.SetName(this, "Message");
 
@@ -314,9 +311,8 @@ internal sealed partial class MailCanvas : Grid
     /// </summary>
     /// <param name="account">The account of the signature.</param>
     /// <param name="sendAs">The sendAs address of the signature.</param>
-    /// <param name="showImages">True to load remote images at once.</param>
-    public MailCanvas(uint account, string sendAs, bool showImages)
-        : this(account, 0, showImages)
+    public MailCanvas(uint account, string sendAs)
+        : this(account, 0)
     {
         _sendAs = sendAs;
         AutomationProperties.SetAutomationId(this, "SignatureCanvas");
@@ -434,15 +430,6 @@ internal sealed partial class MailCanvas : Grid
     public void ShowQuote(bool show)
     {
         QuoteShown = show;
-        Open();
-    }
-
-    /// <summary>
-    /// Opens the document again with remote images. The old tiles stay until the new tiles cover them.
-    /// </summary>
-    public void ShowImages()
-    {
-        _showImages = true;
         Open();
     }
 
@@ -572,11 +559,9 @@ internal sealed partial class MailCanvas : Grid
         bool wantDark = WantsDark;
         RenderDoc? reply;
 
-        // Test runs record each open with its image choice, so a test can prove that a preview never loads images.
-        TestHooks.Record("render-open.txt", $"{_messageId} {(_showImages ? "images" : "no-images")}", append: true);
         try
         {
-            reply = await CoreClient.CallAsync<RenderDoc>(new RenderOpenRequest(_account, _messageId, width, scale, _showImages, wantDark,
+            reply = await CoreClient.CallAsync<RenderDoc>(new RenderOpenRequest(_account, _messageId, width, scale, wantDark,
                 _sendAs is null ? null : new SignatureDoc(_account, _sendAs), QuoteShown, DirectWrite: _gpu));
         }
         catch (CoreException ex)

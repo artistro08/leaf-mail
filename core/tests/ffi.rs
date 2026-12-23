@@ -412,13 +412,11 @@ fn render_open_tile_hit_roundtrip() {
     let _guard = serial();
     let _dir = seeded();
     let row = find(json!({"search": "Contract review"}), "Contract review");
-    let open = ok(
-        json!({"op": "render_open", "account": 1, "id": row["id"], "width": 400, "scale": 1.0, "show_images": false}),
-    );
+    let open =
+        ok(json!({"op": "render_open", "account": 1, "id": row["id"], "width": 400, "scale": 1.0}));
     let doc = open["doc"].as_u64().unwrap();
     let height = open["height"].as_u64().unwrap() as u32;
     assert!(height > 50, "{open}");
-    assert_eq!(open["has_remote_images"], false);
     // The table of Bob is 900 px wide. It keeps its size and scrolls sideways, as a web page.
     assert_eq!(open["width"], 900.0, "{open}");
 
@@ -465,9 +463,8 @@ fn render_open_tile_hit_roundtrip() {
 
     let news = find(json!({"search": "This week in tech"}), "This week in tech");
     let open = ok(
-        json!({"op": "render_open", "account": 1, "id": news["id"], "width": 400, "scale": 1.0, "show_images": false}),
+        json!({"op": "render_open", "account": 1, "id": news["id"], "width": 400, "scale": 1.0}),
     );
-    assert_eq!(open["has_remote_images"], true, "{open}");
     assert_eq!(
         ok(json!({"op": "render_close", "doc": open["doc"]})),
         Value::Null
@@ -496,7 +493,7 @@ fn render_open_tile_hit_roundtrip() {
     let dark = ok(json!({"op": "render_set_dark", "doc": doc, "dark": false}));
     assert_eq!(dark, json!({"paper": "", "dark": false}));
     let open = ok(
-        json!({"op": "render_open", "account": 1, "id": row["id"], "width": 400, "scale": 1.0, "show_images": false, "dark": true}),
+        json!({"op": "render_open", "account": 1, "id": row["id"], "width": 400, "scale": 1.0, "dark": true}),
     );
     assert_eq!((&open["paper"], &open["dark"]), (&json!(""), &json!(true)));
     ok(json!({"op": "render_close", "doc": open["doc"]}));
@@ -802,7 +799,6 @@ fn peeked_new_sender() -> (FakeImap, TempDir, Value) {
         json!({"op": "thread", "account": 1, "thread_id": row["thread_id"], "id": row["id"], "peek": true}),
     );
     assert_eq!(reply["messages"][0]["subject"], "From a stranger");
-    assert_eq!(reply["messages"][0]["images"], "block");
     (fake, dir, row)
 }
 
@@ -834,24 +830,6 @@ fn thread_peek_queues_no_pending_change() {
     sync_and_wait();
     assert_eq!(server_commands(&fake, "UID STORE"), 0);
     assert!(fake.mailbox().get(2).unwrap().flags.is_empty());
-}
-
-#[test]
-fn thread_peek_blocks_images_of_trusted_sender() {
-    let _guard = serial();
-    let (_fake, _dir) = signed_in(vec![FakeMessage::new(
-        1,
-        raw(1, "ann@example.com", "Hello"),
-    )]);
-    let row = find(json!("smart"), "Hello");
-    let images = |peek: bool| {
-        ok(json!({"op": "thread", "account": 1, "thread_id": row["thread_id"], "id": row["id"], "peek": peek}))
-            ["messages"][0]["images"]
-            .clone()
-    };
-
-    assert_eq!(images(true), "block");
-    assert_eq!(images(false), "allow");
 }
 
 #[test]
@@ -1667,7 +1645,7 @@ fn unknown_account_is_not_found() {
             json!({"op": "compose", "account": account, "kind": "reply", "id": 101}),
             json!({"op": "send", "account": account, "to": ["a@example.com"], "subject": "Hi"}),
             json!({"op": "save_attachment", "account": account, "id": 101, "index": 0, "path": dir.join("x")}),
-            json!({"op": "render_open", "account": account, "id": 101, "width": 400, "scale": 1.0, "show_images": false}),
+            json!({"op": "render_open", "account": account, "id": 101, "width": 400, "scale": 1.0}),
             json!({"op": "sign_out", "account": account}),
         ]
     };
@@ -1682,9 +1660,8 @@ fn unknown_account_is_not_found() {
     }
     let reply = call(json!({"op": "thread", "account": 1, "thread_id": 201}));
     assert_eq!(error_kind(&reply), "not_found");
-    let reply = call(
-        json!({"op": "render_open", "account": 1, "id": 101, "width": 400, "scale": 1.0, "show_images": false}),
-    );
+    let reply =
+        call(json!({"op": "render_open", "account": 1, "id": 101, "width": 400, "scale": 1.0}));
     assert_eq!(error_kind(&reply), "not_found");
 }
 
@@ -1695,7 +1672,7 @@ fn sign_out_one_account_keeps_the_other() {
     let dir = seeded();
     let budget = find(json!("smart"), "Budget draft");
     let doc = ok(
-        json!({"op": "render_open", "account": 2, "id": budget["id"], "width": 400, "scale": 1.0, "show_images": false}),
+        json!({"op": "render_open", "account": 2, "id": budget["id"], "width": 400, "scale": 1.0}),
     )["doc"]
         .clone();
 
@@ -2665,55 +2642,59 @@ fn account_color_persists() {
     assert_eq!(colors(), [json!(0), json!(7)]);
 }
 
+/// Issue 7: remote images load in every view, also for a sender that Gatekeeper holds, a blocked sender, Spam and
+/// Trash.
 #[test]
-fn images_rule_per_thread() {
+fn images_load_in_every_view() {
     let _guard = serial();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let requests = std::sync::Arc::new(Mutex::new(String::new()));
+    let seen = requests.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut line = String::new();
+            let _ = std::io::BufRead::read_line(&mut std::io::BufReader::new(stream), &mut line);
+            seen.lock().unwrap().push_str(&line);
+        }
+    });
+    let mail = |n: u32, from: &str, subject: &str, year: u32| {
+        format!(
+            "From: {from}\r\nTo: me@example.com\r\nSubject: {subject}\r\n\
+             Date: Tue, 01 Jan {year} 10:00:{n:02} +0000\r\nMessage-ID: <m{n}@example.com>\r\n\
+             Content-Type: text/html\r\n\r\n<p>Hi</p><img src=\"http://127.0.0.1:{port}/{n}.png\">\r\n"
+        )
+        .into_bytes()
+    };
     let (fake, _dir) = signed_in(vec![
-        FakeMessage::new(1, raw(1, "ann@example.com", "Inbox mail")),
-        FakeMessage::new(2, raw(2, "deals@example.com", "Filtered"))
-            .labels(&["\\Inbox", "Blocked"]),
-        FakeMessage::new(3, raw(3, "bad@example.com", "Blocked sender")),
-        FakeMessage::new(4, raw(4, "cat@example.com", "Trashed")),
+        FakeMessage::new(1, mail(1, "ann@example.com", "Inbox mail", 2024)),
+        FakeMessage::new(2, mail(2, "bad@example.com", "Blocked sender", 2024)),
+        FakeMessage::new(3, mail(3, "cat@example.com", "Trashed", 2024)),
     ]);
     fake.mailbox()
-        .add_spam(raw(5, "prize@example.com", "Prize"));
+        .add_spam(mail(4, "prize@example.com", "Prize", 2024));
     ok(json!({"op": "settings", "gatekeeper": true}));
     fake.mailbox()
-        .add(raw_2030(6, "new@example.com", "From a stranger"));
+        .add(mail(5, "new@example.com", "From a stranger", 2030));
     sync_and_wait();
     wait_for("spam synced", || items(json!("spam")).len() == 1);
-
-    let images = |row: &Value| -> Value {
-        let reply = ok(
-            json!({"op": "thread", "account": 1, "thread_id": row["thread_id"], "id": row["id"]}),
-        );
-        let messages = reply["messages"].as_array().unwrap().clone();
-        assert!(
-            messages
-                .iter()
-                .all(|m| m["images"] == messages[0]["images"])
-        );
-        messages[0]["images"].clone()
-    };
-
-    assert_eq!(images(&find(json!("smart"), "Inbox mail")), "allow");
-    assert_eq!(
-        images(&find(json!("new_senders"), "From a stranger")),
-        "block"
-    );
-    assert_eq!(images(&find(json!("spam"), "Prize")), "block");
-    assert_eq!(
-        images(&find(json!({"label": "Blocked"}), "Filtered")),
-        "block"
-    );
-
-    let bad = find(json!("smart"), "Blocked sender");
+    let blocked = find(json!("smart"), "Blocked sender");
     ok(json!({"op": "sender", "account": 1, "action": "block", "address": "bad@example.com"}));
-    assert_eq!(images(&bad), "block");
-
     let trashed = find(json!("smart"), "Trashed");
     ok(json!({"op": "action", "account": 1, "action": "trash", "ids": [trashed["id"]]}));
-    assert_eq!(images(&find(json!("trash"), "Trashed")), "block");
+
+    for (n, row) in [
+        (1, find(json!("smart"), "Inbox mail")),
+        (2, blocked),
+        (3, find(json!("trash"), "Trashed")),
+        (4, find(json!("spam"), "Prize")),
+        (5, find(json!("new_senders"), "From a stranger")),
+    ] {
+        ok(json!({"op": "render_open", "account": 1, "id": row["id"], "width": 400, "scale": 1.0}));
+        wait_for(&format!("the image of {}", row["subject"]), || {
+            requests.lock().unwrap().contains(&format!("GET /{n}.png "))
+        });
+    }
 }
 
 #[test]
@@ -3013,24 +2994,6 @@ fn blocked_sender_mail_emits_no_new_mail() {
             .any(|row| row["subject"] == "From blocked")
     );
     find(json!("smart"), "Filtered");
-}
-
-#[test]
-fn blocked_sender_images_still_blocked() {
-    let _guard = serial();
-    let (_fake, _dir) = signed_in(vec![FakeMessage::new(
-        1,
-        raw(1, "bad@example.com", "Blocked sender"),
-    )]);
-    let images = |row: &Value| {
-        ok(json!({"op": "thread", "account": 1, "thread_id": row["thread_id"], "id": row["id"]}))
-            ["messages"][0]["images"]
-            .clone()
-    };
-    let row = find(json!("smart"), "Blocked sender");
-    assert_eq!(images(&row), "allow");
-    ok(json!({"op": "sender", "account": 1, "action": "block", "address": "bad@example.com"}));
-    assert_eq!(images(&row), "block");
 }
 
 #[test]
