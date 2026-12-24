@@ -1078,28 +1078,27 @@
              scope keep the scroll line of the list clear of the text; the list then starts 4 px under the line, and the
              first block adds its own 8, so the room above and under the line looks the same. -->
         <Grid x:Name="PageHeader" Margin="16,11,16,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+            <StackPanel Margin="0,4,0,0">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-            <!-- Page Icon: the icon of the page in the pane or of its bundle row, beside the title and the scope. An Island,
-                 so UI Automation measures it. -->
-            <local:Island
-                Margin="0,4,12,0"
-                VerticalAlignment="Center"
-                AutomationProperties.AutomationId="TopBar.Icon">
-                <FontIcon x:Name="TitleGlyph" FontSize="20" />
-            </local:Island>
-
-            <StackPanel Grid.Column="1" Margin="0,4,0,0">
-                <TextBlock
-                    x:Name="TitleText"
-                    AutomationProperties.AutomationId="TopBar.Title"
-                    AutomationProperties.HeadingLevel="Level1"
-                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                    TextTrimming="CharacterEllipsis"
-                    TextWrapping="NoWrap" />
+                    <!-- Page Icon: the icon of the page in the pane or of its bundle row, as high as the title text. An
+                         Island, so UI Automation measures it. -->
+                    <local:Island VerticalAlignment="Center" AutomationProperties.AutomationId="TopBar.Icon">
+                        <FontIcon x:Name="TitleGlyph" FontSize="14" />
+                    </local:Island>
+                    <TextBlock
+                        x:Name="TitleText"
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="TopBar.Title"
+                        AutomationProperties.HeadingLevel="Level1"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap" />
+                </Grid>
                 <TextBlock
                     x:Name="SubtitleText"
                     AutomationProperties.AutomationId="TopBar.Subtitle"

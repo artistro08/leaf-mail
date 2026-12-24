@@ -182,13 +182,14 @@ public sealed class ShellTests
             Rectangle open  = HeaderText("Gatekeeper.Open", "New senders");
             Rectangle top   = App.Find("Main.Island").BoundingRectangle;
             Assert.IsTrue(scope.Top >= title.Bottom - Near(scale), $"{mode}: the scope {scope} is not under the title {title}.");
-            Assert.AreEqual(title.Left, scope.Left, Near(scale), $"{mode}: the scope {scope} does not start with the title {title}.");
-            // The icon of the page is left of both lines, in their middle, and starts on the text edge of the list.
+            // The icon of the page is on the line of the title, as high as its text, and starts on the text edge of the list.
             Rectangle icon = App.Find("TopBar.Icon").BoundingRectangle;
+            Assert.AreEqual(icon.Left, scope.Left, Near(scale), $"{mode}: the scope {scope} does not start with the icon {icon}.");
             Assert.AreEqual(today.Left, icon.Left, Near(scale), $"{mode}: the icon {icon} does not start with \"Today\" {today}.");
             Assert.AreEqual(open.Left, icon.Left, Near(scale), $"{mode}: the icon {icon} does not start with \"New senders\" {open}.");
-            Assert.AreEqual(icon.Right + (12 * scale), title.Left, Near(scale), $"{mode}: the title {title} is not 12 px right of the icon {icon}.");
-            Assert.AreEqual((title.Top + scope.Bottom) / 2, CenterY(icon), Near(scale), $"{mode}: the icon {icon} is not in the middle of the title {title} and the scope {scope}.");
+            Assert.AreEqual(icon.Right + (8 * scale), title.Left, Near(scale), $"{mode}: the title {title} is not 8 px right of the icon {icon}.");
+            Assert.AreEqual(CenterY(title), CenterY(icon), Near(scale), $"{mode}: the icon {icon} is not in the middle of the title {title}.");
+            Assert.AreEqual(14 * scale, icon.Height, Near(scale), $"{mode}: the icon {icon} is not as high as the 14 px text of the title.");
             // The first line of the title is centered on the spot of Back, 26 px under the island top.
             Assert.AreEqual(top.Top + (16 * scale), title.Top, Near(scale), $"{mode}: the title {title} is not 16 px under the island top {top}.");
             App.Screenshot($"ShellTests-list-title-{mode.ToLowerInvariant()}.png");

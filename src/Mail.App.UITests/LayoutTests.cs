@@ -828,11 +828,12 @@ public sealed class LayoutTests
                 Assert.AreEqual(edges["Pinned avatar"], left, Math.Max(1, scale), $"{mode}: {name} is off the content edge: {all}.");
             }
 
-            // The icon of the page title, the date labels and "New senders" start on the avatar edge, 8 into the
+            // The icon of the page title, its scope, the date labels and "New senders" start on the avatar edge, 8 into the
             // cards.
             var headers = new Dictionary<string, int>
             {
                 ["page icon"] = App.Find("TopBar.Icon").BoundingRectangle.Left,
+                ["scope"]     = App.Find("TopBar.Subtitle").BoundingRectangle.Left,
                 ["date"]      = Text(date, date.Name).Left,
             };
             int cardEdge = App.Find("Row_1_2").BoundingRectangle.Left;
