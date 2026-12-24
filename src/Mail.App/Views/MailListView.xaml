@@ -1085,10 +1085,10 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Page Icon: the icon of the page in the pane or of its bundle row, as high as the title text. An
-                         Island, so UI Automation measures it. -->
+                    <!-- Page Icon: the icon of the page in the pane or of its bundle row, in the size of the
+                         block header icons, so it looks as high as the title text. An Island, so UI Automation measures it. -->
                     <local:Island VerticalAlignment="Center" AutomationProperties.AutomationId="TopBar.Icon">
-                        <FontIcon x:Name="TitleGlyph" FontSize="14" />
+                        <FontIcon x:Name="TitleGlyph" FontSize="12" />
                     </local:Island>
                     <TextBlock
                         x:Name="TitleText"
