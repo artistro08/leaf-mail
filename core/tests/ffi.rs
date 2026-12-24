@@ -3209,6 +3209,29 @@ fn stacked_actions_undo_only_their_own_change() {
     );
 }
 
+/// The undo goes on to earlier actions on the same mail: Done, then Trash, then two undos put it back in the inbox.
+#[test]
+fn undo_goes_on_to_the_action_before() {
+    let _guard = serial();
+    let (fake, _dir) = signed_in_with(
+        vec![FakeMessage::new(1, raw(1, "ann@example.com", "Hello"))],
+        3000,
+    );
+    let id = find(json!("smart"), "Hello")["id"].clone();
+    let act = |action: &str| {
+        undo_token(&ok(
+            json!({"op": "action", "account": 1, "action": action, "ids": [id]}),
+        ))
+    };
+
+    let done = act("archive");
+    let trash = act("trash");
+    ok(json!({"op": "undo", "token": trash}));
+    ok(json!({"op": "undo", "token": done}));
+    assert_eq!(find(json!("smart"), "Hello")["id"], id);
+    assert_eq!(fake.mailbox().get(1).unwrap().labels, ["\\Inbox"]);
+}
+
 #[test]
 fn done_undo_then_trash_reaches_the_server_in_order() {
     let _guard = serial();
