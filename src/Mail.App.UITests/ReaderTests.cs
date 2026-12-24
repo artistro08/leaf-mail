@@ -1287,16 +1287,49 @@ public sealed class ReaderTests
     }
 
     /// <summary>
-    /// Reply, Reply all and Forward sit at the right of the reader, after the last message, as icon buttons with
-    /// their names.
+    /// Issue 5: Reply of an older message answers that message. The compose pane quotes its text, not the text of the
+    /// newest one, and Forward carries it.
     /// </summary>
     [TestMethod]
-    public void ReplyButtonsSitRightUnderThread()
+    public void ReplyFromOlderMessageAnswersIt()
+    {
+        Open("Row_1_6");
+        App.Find("MailText_6");
+        Assert.IsNull(App.TryFind("ReaderReply_4"), "A collapsed message shows its reply buttons.");
+        App.Find("MessageExpand_4").Patterns.Invoke.Pattern.Invoke();
+        App.Find("MailText_4");
+
+        App.Find("ReaderReply_4").AsButton().Invoke();
+        AppDriver.WaitUntil(() => App.TryFind("ComposeTo")?.AsTextBox().Text == "carol@example.com", AppDriver.DefaultTimeout,
+            () => $"To is '{App.TryFind("ComposeTo")?.AsTextBox().Text}'.");
+        AssertQuote();
+        App.Find("DiscardButton").AsButton().Invoke();
+        App.WaitForGone("ComposeDock");
+
+        App.Find("ReaderForward_4").AsButton().Invoke();
+        AppDriver.WaitUntil(() => App.TryFind("ComposeSubject")?.AsTextBox().Text == "Fwd: Trip photos", AppDriver.DefaultTimeout,
+            () => $"Subject is '{App.TryFind("ComposeSubject")?.AsTextBox().Text}'.");
+        AssertQuote();
+
+        void AssertQuote()
+        {
+            App.Find("ComposeQuoteToggle").AsButton().Invoke();
+            string quote = App.Find("ComposeQuote").AsTextBox().Text;
+            StringAssert.Contains(quote, "Here are the photos from the trip.");
+            Assert.IsFalse(quote.Contains("Glad you like them.", StringComparison.Ordinal), $"The quote has the newest message: {quote}");
+        }
+    }
+
+    /// <summary>
+    /// Reply, Reply all and Forward sit at the bottom right of the message card, as icon buttons with their names.
+    /// </summary>
+    [TestMethod]
+    public void ReplyButtonsSitRightInMessage()
     {
         Open("Row_1_6");
         App.Find("MailText_6");
 
-        // The reader opens 100 above the newest message, so the buttons can be under the fold.
+        // The reader opens 100 above the newest message, so its buttons can be under the fold.
         var scroll = App.Find("ReaderScroller").Patterns.Scroll.Pattern;
         if (scroll.VerticallyScrollable.Value)
         {
@@ -1304,8 +1337,8 @@ public sealed class ReaderTests
         }
 
         AppDriver.WaitUntil(() => !App.Find("ReaderForward").BoundingRectangle.IsEmpty, AppDriver.DefaultTimeout, () => "Forward is not on screen.");
-        Rectangle view = App.Find("ReaderScroller").BoundingRectangle;
-        Rectangle last = App.Find("ReaderMessage_6").BoundingRectangle;
+        Rectangle card = App.Find("MessageCard_6").BoundingRectangle;
+        Rectangle text = App.Find("MailText_6").BoundingRectangle;
 
         string[] ids = ["ReaderReply", "ReaderReplyAll", "ReaderForward"];
         string[] names = ["Reply", "Reply all", "Forward"];
@@ -1317,9 +1350,10 @@ public sealed class ReaderTests
         }
 
         Rectangle forward = App.Find("ReaderForward").BoundingRectangle;
-        Assert.IsTrue(view.Right - forward.Right < 60, $"Forward ends at {forward.Right}, the reader at {view.Right}.");
-        Assert.IsTrue(App.Find("ReaderReply").BoundingRectangle.Left > view.Left + (view.Width / 2), "The buttons are not at the right.");
-        Assert.IsTrue(forward.Top >= last.Bottom - 2, "The buttons are not after the last message.");
+        Assert.IsTrue(card.Right - forward.Right is >= 0 and < 60, $"Forward ends at {forward.Right}, the card at {card.Right}.");
+        Assert.IsTrue(App.Find("ReaderReply").BoundingRectangle.Left > card.Left + (card.Width / 2), "The buttons are not at the right.");
+        Assert.IsTrue(forward.Top >= text.Bottom - 2, "The buttons are not after the text.");
+        Assert.IsTrue(card.Bottom - forward.Bottom is >= 0 and < 60, $"Forward ends at {forward.Bottom}, the card at {card.Bottom}.");
     }
 
     /// <summary>
@@ -2001,16 +2035,16 @@ public sealed class ReaderTests
         Mouse.Click(empty);
         WaitForStates(["29"], []);
 
-        // The space that kept the card in place goes when the message opens again: at the end, the buttons sit at the
+        // The space that kept the card in place goes when the message opens again: at the end, the card sits at the
         // bottom of the reader.
         WaitForStableHeight("MailCanvas_29");
         var scroll = App.Find("ReaderScroller").Patterns.Scroll.Pattern;
         scroll.SetScrollPercent(-1, 100);
         AppDriver.WaitUntil(() => scroll.VerticalScrollPercent.Value >= 99.9, AppDriver.DefaultTimeout, () => "The reader did not scroll to its end.");
-        App.WaitForSteadyBounds("ReaderForward");
-        Rectangle view    = App.Find("ReaderScroller").BoundingRectangle;
-        Rectangle forward = App.Find("ReaderForward").BoundingRectangle;
-        Assert.IsTrue(view.Bottom - forward.Bottom < 40 * scale, $"{(view.Bottom - forward.Bottom) / scale:0} epx of space under the buttons.");
+        App.WaitForSteadyBounds("MessageCard_29");
+        Rectangle view = App.Find("ReaderScroller").BoundingRectangle;
+        Rectangle card = App.Find("MessageCard_29").BoundingRectangle;
+        Assert.IsTrue(view.Bottom - card.Bottom < 40 * scale, $"{(view.Bottom - card.Bottom) / scale:0} epx of space under the card.");
     }
 
     /// <summary>

@@ -266,54 +266,96 @@
                     Spacing="8" />
             </ScrollViewer>
 
-            <!-- Reactions: a chip for each emoji of the Gmail reactions, then the reaction button -->
-            <StackPanel
-                x:Name="ReactionRow"
-                Margin="0,10,0,0"
-                Orientation="Horizontal"
-                Spacing="8"
-                Visibility="Collapsed">
-                <!-- An Island, so UI Automation sees the list (a StackPanel has no automation element) -->
-                <local:Island x:Name="ReactionListBox">
+            <!-- Footer: the reactions and the history button at the left, the reply buttons at the right -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <!-- Reactions: a chip for each emoji of the Gmail reactions, then the reaction button -->
                     <StackPanel
-                        x:Name="ReactionList"
+                        x:Name="ReactionRow"
+                        Margin="0,10,0,0"
                         Orientation="Horizontal"
-                        Spacing="8" />
-                </local:Island>
-                <Button
-                    x:Name="ReactButton"
-                    Padding="8,4"
-                    AutomationProperties.Name="Reaction"
-                    Click="OnReactClick"
-                    ToolTipService.ToolTip="Reaction"
-                    Visibility="Collapsed">
-                    <FontIcon FontSize="16" Glyph="&#xE76E;" />
-                </Button>
-            </StackPanel>
+                        Spacing="8"
+                        Visibility="Collapsed">
+                        <!-- An Island, so UI Automation sees the list (a StackPanel has no automation element) -->
+                        <local:Island x:Name="ReactionListBox">
+                            <StackPanel
+                                x:Name="ReactionList"
+                                Orientation="Horizontal"
+                                Spacing="8" />
+                        </local:Island>
+                        <Button
+                            x:Name="ReactButton"
+                            Padding="8,4"
+                            AutomationProperties.Name="Reaction"
+                            Click="OnReactClick"
+                            ToolTipService.ToolTip="Reaction"
+                            Visibility="Collapsed">
+                            <FontIcon FontSize="16" Glyph="&#xE76E;" />
+                        </Button>
+                    </StackPanel>
 
-            <!-- History: Spark's gray "…" under the body when quoted history hides -->
-            <Button
-                x:Name="HistoryButton"
-                Width="32"
-                Height="20"
-                Margin="0,10,0,0"
-                Padding="0"
-                HorizontalAlignment="Left"
-                AutomationProperties.Name="History"
-                Background="Transparent"
-                BorderThickness="0"
-                Click="OnHistoryClick"
-                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                ToolTipService.ToolTip="History"
-                Visibility="Collapsed">
-                <FontIcon FontSize="16" Glyph="&#xE712;" />
-                <Button.Resources>
-                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="TextFillColorSecondaryBrush" />
-                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
-                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="SubtleFillColorTransparentBrush" />
-                    <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
-                </Button.Resources>
-            </Button>
+                    <!-- History: Spark's gray "…" under the body when quoted history hides -->
+                    <Button
+                        x:Name="HistoryButton"
+                        Width="32"
+                        Height="20"
+                        Margin="0,10,0,0"
+                        Padding="0"
+                        HorizontalAlignment="Left"
+                        AutomationProperties.Name="History"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OnHistoryClick"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        ToolTipService.ToolTip="History"
+                        Visibility="Collapsed">
+                        <FontIcon FontSize="16" Glyph="&#xE712;" />
+                        <Button.Resources>
+                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="TextFillColorSecondaryBrush" />
+                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                        </Button.Resources>
+                    </Button>
+                </StackPanel>
+
+                <!-- Reply Buttons: they answer this message, as the icon buttons of the top bar. See ShowReplyButtons. -->
+                <StackPanel
+                    x:Name="ReplyButtons"
+                    Grid.Column="1"
+                    Margin="0,10,0,0"
+                    VerticalAlignment="Bottom"
+                    Orientation="Horizontal"
+                    Spacing="2"
+                    Visibility="Collapsed">
+                    <Button
+                        x:Name="ReplyButton"
+                        AutomationProperties.Name="Reply"
+                        Click="OnReplyClick"
+                        Content="&#xE8CA;"
+                        Style="{StaticResource TopBarButtonStyle}"
+                        Tag="reply" />
+                    <Button
+                        x:Name="ReplyAllButton"
+                        AutomationProperties.Name="Reply all"
+                        Click="OnReplyClick"
+                        Content="&#xE8C2;"
+                        Style="{StaticResource TopBarButtonStyle}"
+                        Tag="reply_all" />
+                    <Button
+                        x:Name="ForwardButton"
+                        AutomationProperties.Name="Forward"
+                        Click="OnReplyClick"
+                        Content="&#xE89C;"
+                        Style="{StaticResource TopBarButtonStyle}"
+                        Tag="forward" />
+                </StackPanel>
+            </Grid>
+            <!-- /Footer -->
         </StackPanel>
         <!-- /Expanded -->
     </local:Island>
