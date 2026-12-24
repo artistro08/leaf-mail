@@ -65,14 +65,12 @@ const MAX_CONTENT_DIP: f32 = 4096.0;
 const MAX_TILE_WIDTH_PX: u32 = 16384;
 
 /// The size limits of mail that litehtml gets. Mail past them shows as plain text.
-/// - Depth: style, layout and paint recurse per level.
-/// - Tables: litehtml lays out the cells of a table up to three times, at every level of nesting, so the work grows
-///   3x per level. Newsletters nest 6 to 10 tables.
+/// - Depth: style, layout and paint recurse per level. A nested table is four levels (table, tbody, tr, td), so this
+///   takes up to 23 nested tables. Newsletters and order mail nest up to 16.
 /// - Text: litehtml makes one element per word and per space. The plain-text fallback is cut at the same length.
 const LIMITS: dom::Limits = dom::Limits {
     depth: 96,
     nodes: 30_000,
-    tables: 10,
     text: 500_000,
 };
 
@@ -3342,13 +3340,13 @@ mod tests {
         doc.select(SelectMode::All, 0.0, 0.0).unwrap();
         assert!(doc.selection_text().unwrap().contains("deep"));
 
-        // At the table limit, with thousands of nodes in the inner cell: the inner cell would lay out 3^10 times. The
-        // layout budget stops it, and the mail shows as plain text.
+        // The most tables that the depth limit takes, with thousands of nodes in the inner cell. Without the layout
+        // cache of litehtml, each level would lay out its cells up to three times.
         let inner = format!("deep{}", "<span>x</span> ".repeat(4000));
         let html = format!(
             "{}{inner}{}",
-            format!("<table><tr>{cell}<td>").repeat(LIMITS.tables),
-            "</td></tr></table>".repeat(LIMITS.tables)
+            format!("<table><tr>{cell}<td>").repeat(23),
+            "</td></tr></table>".repeat(23)
         );
         let started = Instant::now();
         let doc = open(&r, &html, 300.0);
@@ -3359,6 +3357,24 @@ mod tests {
         );
         doc.select(SelectMode::All, 0.0, 0.0).unwrap();
         assert!(doc.selection_text().unwrap().contains("deep"));
+    }
+
+    /// Issue 8: order mail and newsletters nest up to 16 tables. They show as HTML, not as their plain-text part.
+    #[test]
+    fn mail_with_16_nested_tables_shows_as_html() {
+        let r = Renderer::new().unwrap();
+        let body = Prepared {
+            html: format!(
+                "{}Html marker{}",
+                r#"<table width="100%"><tr><td>"#.repeat(16),
+                "</td></tr></table>".repeat(16)
+            ),
+            text: Some("Plain marker".into()),
+            ..Prepared::default()
+        };
+        let doc = RenderedDoc::open_mail(&r, &body, 600.0, 1.0, false, false, None).unwrap();
+        doc.select(SelectMode::All, 0.0, 0.0).unwrap();
+        assert_eq!(doc.selection_text().unwrap().trim(), "Html marker");
     }
 
     /// Nested shrink-to-fit boxes lay out twice per level. The layout budget stops a deep nest of them too.
