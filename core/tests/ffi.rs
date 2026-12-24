@@ -2711,6 +2711,48 @@ fn no_new_mail_event_on_first_sync() {
     assert!(new_mail_events().is_empty(), "{:?}", events());
 }
 
+/// Mail that arrived while the app was closed comes with `launch` true, also when the first sync after the start
+/// failed. Mail of the later syncs comes with `launch` false.
+#[test]
+fn new_mail_of_the_first_sync_after_a_start_is_launch_mail() {
+    let _guard = serial();
+    let (fake, dir) = signed_in(vec![FakeMessage::new(
+        1,
+        raw(1, "ann@example.com", "Hello"),
+    )]);
+    wait_for("idle", || has_event(&json!({"state": "idle"})));
+    mail_close();
+    events().clear();
+    fake.mailbox()
+        .add(raw(2, "ann@example.com", "Sent while closed"));
+
+    // The memory credentials are gone after the close, so the sync at the start fails.
+    let code = open(json!({
+        "data_dir": &*dir,
+        "offline": false,
+        "google": no_google(),
+        "credentials": "memory",
+        "idle": false,
+        "imap": {"host": "127.0.0.1", "port": fake.port, "tls": false},
+    }));
+    assert_eq!(code, 0);
+    wait_for("failed sync", || has_event(&json!({"state": "error"})));
+    ok(json!({"op": "sign_in", "email": "me@example.com", "app_password": "abcdabcdabcdabcd"}));
+    wait_for("mail of the start", || !new_mail_events().is_empty());
+    let found = new_mail_events();
+    assert_eq!(found[0]["threads"][0]["subject"], "Sent while closed");
+    assert_eq!(found[0]["launch"], true, "{found:?}");
+
+    wait_for("idle", || has_event(&json!({"state": "idle"})));
+    fake.mailbox()
+        .add(raw(3, "ann@example.com", "Sent while open"));
+    sync_and_wait();
+    let found = new_mail_events();
+    let last = found.last().unwrap();
+    assert_eq!(last["threads"][0]["subject"], "Sent while open");
+    assert_eq!(last["launch"], false, "{found:?}");
+}
+
 /// New mail of the Smart Inbox and of a sender that Gatekeeper holds notifies. Mail that skips the inbox, the
 /// user's own, spam and mail read elsewhere do not.
 #[test]
@@ -3128,6 +3170,29 @@ fn stacked_actions_undo_only_their_own_change() {
         "{:?}",
         mb.commands
     );
+}
+
+/// The undo goes on to earlier actions on the same mail: Done, then Trash, then two undos put it back in the inbox.
+#[test]
+fn undo_goes_on_to_the_action_before() {
+    let _guard = serial();
+    let (fake, _dir) = signed_in_with(
+        vec![FakeMessage::new(1, raw(1, "ann@example.com", "Hello"))],
+        3000,
+    );
+    let id = find(json!("smart"), "Hello")["id"].clone();
+    let act = |action: &str| {
+        undo_token(&ok(
+            json!({"op": "action", "account": 1, "action": action, "ids": [id]}),
+        ))
+    };
+
+    let done = act("archive");
+    let trash = act("trash");
+    ok(json!({"op": "undo", "token": trash}));
+    ok(json!({"op": "undo", "token": done}));
+    assert_eq!(find(json!("smart"), "Hello")["id"], id);
+    assert_eq!(fake.mailbox().get(1).unwrap().labels, ["\\Inbox"]);
 }
 
 #[test]

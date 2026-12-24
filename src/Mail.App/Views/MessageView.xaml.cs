@@ -177,6 +177,40 @@ public sealed partial class MessageView : UserControl
     internal event Action<long, string>? OwnReactionClicked;
 
     /// <summary>
+    /// Occurs when the user clicks Reply, Reply all or Forward of this message: the kind (<c>reply</c>,
+    /// <c>reply_all</c> or <c>forward</c>) and the message ID.
+    /// </summary>
+    internal event Action<string, long>? ReplyRequested;
+
+    /// <summary>
+    /// Shows Reply, Reply all and Forward at the bottom of the open message, or hides them.
+    /// </summary>
+    /// <param name="shown">False where the reader is read-only: in Trash, Spam and a new-sender preview.</param>
+    /// <param name="newest">True for the newest message, which R, Shift+R and F answer too, so its tooltips have these
+    /// keys. Its buttons have the AutomationIds <c>ReaderReply</c>, <c>ReaderReplyAll</c> and <c>ReaderForward</c>; those
+    /// of another message end with its ID.</param>
+    internal void ShowReplyButtons(bool shown, bool newest)
+    {
+        string suffix = newest ? "" : "_" + _message.Id.ToString(CultureInfo.InvariantCulture);
+        foreach ((Button button, string id, string key) in (ValueTuple<Button, string, string>[])[(ReplyButton, "ReaderReply", "R"), (ReplyAllButton, "ReaderReplyAll", "Shift+R"), (ForwardButton, "ReaderForward", "F")])
+        {
+            string name = AutomationProperties.GetName(button);
+            AutomationProperties.SetAutomationId(button, id + suffix);
+            ToolTipService.SetToolTip(button, newest ? $"{name} ({key})" : name);
+        }
+
+        ReplyButtons.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnReplyClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string kind)
+        {
+            ReplyRequested?.Invoke(kind, _message.Id);
+        }
+    }
+
+    /// <summary>
     /// Shows the reaction chips of the message, one for each emoji in first-seen order, and the reaction button.
     /// </summary>
     /// <param name="reactions">The reactions folded into the message, or null.</param>

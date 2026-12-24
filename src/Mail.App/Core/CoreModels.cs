@@ -644,7 +644,8 @@ internal sealed record DebugEventRequest(uint Account, string Event, string? Sta
 /// One new message of a shape in place of the others: <c>preheader</c>, <c>image</c>, <c>attachment</c> or
 /// <c>nosubject</c>, for the notification tests. Null for none.
 /// </param>
-internal sealed record DebugNewMailRequest(long? Now = null, uint? Count = null, bool Code = false, bool NewSenders = false, string? Kind = null)
+/// <param name="Launch">True to send the event as the first sync after the start does.</param>
+internal sealed record DebugNewMailRequest(long? Now = null, uint? Count = null, bool Code = false, bool NewSenders = false, string? Kind = null, bool Launch = false)
 {
     /// <summary>Gets the op name.</summary>
     public string Op { get; } = "debug_new_mail";
@@ -1044,7 +1045,10 @@ internal sealed record CoreError(string Kind, string Message);
 /// <param name="Width">For <c>render_changed</c>: the new width of a tile row in device pixels.</param>
 /// <param name="Height">For <c>render_changed</c>: the new height in device pixels.</param>
 /// <param name="QuoteTop">For <c>render_changed</c>: the new top of the gap before shown history in device pixels.</param>
-internal sealed record CoreEvent(string Event, string? State, CoreError? Error, uint? Account = null, string? Email = null, string? Path = null, string? Type = null, IReadOnlyList<NewMail>? Threads = null, IReadOnlyList<long>? ThreadIds = null, string? Subject = null, string? Kind = null, ulong? Doc = null, uint? Width = null, uint? Height = null, uint? QuoteTop = null);
+/// <param name="Launch">
+/// For <c>new_mail</c>: true when the mail arrived while Leaf Mail was closed and the first sync after the start got it.
+/// </param>
+internal sealed record CoreEvent(string Event, string? State, CoreError? Error, uint? Account = null, string? Email = null, string? Path = null, string? Type = null, IReadOnlyList<NewMail>? Threads = null, IReadOnlyList<long>? ThreadIds = null, string? Subject = null, string? Kind = null, ulong? Doc = null, uint? Width = null, uint? Height = null, uint? QuoteTop = null, bool Launch = false);
 
 /// <summary>A thread with new mail, from the <c>new_mail</c> event.</summary>
 /// <param name="Id">The ID of the newest new message of the thread.</param>

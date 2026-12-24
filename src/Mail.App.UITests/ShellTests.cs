@@ -182,9 +182,14 @@ public sealed class ShellTests
             Rectangle open  = HeaderText("Gatekeeper.Open", "New senders");
             Rectangle top   = App.Find("Main.Island").BoundingRectangle;
             Assert.IsTrue(scope.Top >= title.Bottom - Near(scale), $"{mode}: the scope {scope} is not under the title {title}.");
-            Assert.AreEqual(title.Left, scope.Left, Near(scale), $"{mode}: the scope {scope} does not start with the title {title}.");
-            Assert.AreEqual(today.Left, title.Left, Near(scale), $"{mode}: the title {title} does not start with \"Today\" {today}.");
-            Assert.AreEqual(open.Left, title.Left, Near(scale), $"{mode}: the title {title} does not start with \"New senders\" {open}.");
+            // The icon of the page is on the line of the title, a bit smaller than its 14 px text, and starts on the text edge of the list.
+            Rectangle icon = App.Find("TopBar.Icon").BoundingRectangle;
+            Assert.AreEqual(icon.Left, scope.Left, Near(scale), $"{mode}: the scope {scope} does not start with the icon {icon}.");
+            Assert.AreEqual(today.Left, icon.Left, Near(scale), $"{mode}: the icon {icon} does not start with \"Today\" {today}.");
+            Assert.AreEqual(open.Left, icon.Left, Near(scale), $"{mode}: the icon {icon} does not start with \"New senders\" {open}.");
+            Assert.AreEqual(icon.Right + (7 * scale), title.Left, Near(scale), $"{mode}: the title {title} is not 7 px right of the icon {icon}.");
+            Assert.AreEqual(CenterY(title) + (1 * scale), CenterY(icon), Near(scale), $"{mode}: the icon {icon} is not 1 px under the middle of the title {title}.");
+            Assert.AreEqual(12 * scale, icon.Height, Near(scale), $"{mode}: the icon {icon} is not 12 px high.");
             // The first line of the title is centered on the spot of Back, 26 px under the island top.
             Assert.AreEqual(top.Top + (16 * scale), title.Top, Near(scale), $"{mode}: the title {title} is not 16 px under the island top {top}.");
             App.Screenshot($"ShellTests-list-title-{mode.ToLowerInvariant()}.png");

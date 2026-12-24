@@ -37,8 +37,6 @@ pub(crate) struct Limits {
     pub(crate) depth: usize,
     /// The most nodes.
     pub(crate) nodes: usize,
-    /// The deepest nesting of tables: litehtml lays out the cells of a table up to three times, at every level.
-    pub(crate) tables: usize,
     /// The most bytes of text. litehtml makes one element per word.
     pub(crate) text: usize,
 }
@@ -46,27 +44,18 @@ pub(crate) struct Limits {
 /// True when the document is past one of the `limits`.
 pub(crate) fn too_big(dom: &RcDom, limits: &Limits) -> bool {
     let (mut count, mut text) = (0usize, 0usize);
-    let mut stack = vec![(dom.document.clone(), 0usize, 0usize)];
-    while let Some((node, depth, tables)) = stack.pop() {
+    let mut stack = vec![(dom.document.clone(), 0usize)];
+    while let Some((node, depth)) = stack.pop() {
         count += 1;
         if let NodeData::Text { contents } = &node.data {
             text += contents.borrow().len();
         }
-        if depth > limits.depth
-            || tables > limits.tables
-            || count > limits.nodes
-            || text > limits.text
-        {
+        if depth > limits.depth || count > limits.nodes || text > limits.text {
             return true;
         }
         for child in node.children.borrow().iter() {
             let element = matches!(child.data, NodeData::Element { .. });
-            let table = tag(child) == Some("table");
-            stack.push((
-                child.clone(),
-                depth + usize::from(element),
-                tables + usize::from(table),
-            ));
+            stack.push((child.clone(), depth + usize::from(element)));
         }
     }
     false
@@ -226,7 +215,6 @@ mod tests {
         let limits = Limits {
             depth: 96,
             nodes: 30_000,
-            tables: 10,
             text: 500_000,
         };
         let deep = format!("{}x{}", "<div>".repeat(200), "</div>".repeat(200));
@@ -234,15 +222,6 @@ mod tests {
         assert!(!too_big(&parse("<p>x</p>"), &limits));
         let wide = "<span>x</span>".repeat(20_000);
         assert!(too_big(&parse(&wide), &limits));
-        let tables = |n: usize| {
-            format!(
-                "{}x{}",
-                "<table><tr><td>".repeat(n),
-                "</td></tr></table>".repeat(n)
-            )
-        };
-        assert!(!too_big(&parse(&tables(10)), &limits));
-        assert!(too_big(&parse(&tables(11)), &limits));
         let long = format!("<p>{}</p>", "word ".repeat(100_001));
         assert!(too_big(&parse(&long), &limits));
     }

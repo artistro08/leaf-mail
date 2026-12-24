@@ -312,8 +312,8 @@ public sealed class UndoTests
     }
 
     /// <summary>
-    /// In list mode, Delete on the thread page of the second row opens the third. Undo brings the
-    /// deleted thread back to the list but keeps the page on the third thread. Only that one thread changed.
+    /// Issue 6: in list mode, Delete on the thread page of the second row opens the third. Undo shows the deleted thread
+    /// on the page again, and brings back only that thread to the list.
     /// </summary>
     [TestMethod]
     public void UndoAfterDeleteRestoresOnlyThatThread()
@@ -328,20 +328,82 @@ public sealed class UndoTests
         App.Type(FlaUI.Core.WindowsAPI.VirtualKeyShort.DELETE);
         WaitPage(rows[2]);
         Assert.AreEqual("Moved to trash", App.WaitForText("UndoToast"));
-        int loads = App.Loads();
         App.Find("UndoButton").Patterns.Invoke.Pattern.Invoke();
-        App.WaitForLoads(loads + 1);
-        string third = "ReaderMessage_" + rows[2][(rows[2].LastIndexOf('_') + 1)..];
-        AppDriver.AssertHolds(() => App.TryFind("Page.Thread") is not null && App.TryFind(third) is not null, TimeSpan.FromMilliseconds(500),
-            () => $"The page left {rows[2]} after the Undo.");
+        WaitPage(rows[1]);
+        string deleted = "ReaderMessage_" + rows[1][(rows[1].LastIndexOf('_') + 1)..];
+        AppDriver.AssertHolds(() => App.TryFind("Page.Thread") is not null && App.TryFind(deleted) is not null, TimeSpan.FromMilliseconds(500),
+            () => $"The page left {rows[1]} after the Undo.");
+
+        // J and K go on from the shown thread.
+        App.Press(VirtualKeyShort.KEY_J);
+        WaitPage(rows[2]);
+        App.Press(VirtualKeyShort.KEY_K);
+        WaitPage(rows[1]);
 
         App.GoBack();
         App.WaitForGone("Page.Thread");
         App.Find(rows[1]);
         CollectionAssert.AreEqual(rows, ThreadRows(), "Undo did not bring back exactly the deleted thread.");
-        AppDriver.WaitUntil(() => App.TryFind(rows[2])?.Patterns.SelectionItem.Pattern.IsSelected.Value == true, AppDriver.DefaultTimeout,
-            () => $"{rows[2]} is not selected.");
+        WaitSelected(rows[1]);
     }
+
+    /// <summary>
+    /// Issue 6: after two deletes, Undo brings both emails back, the last one first. The reader shows each one again, and
+    /// the toast offers the next undo until none is left.
+    /// </summary>
+    [TestMethod]
+    public void UndoGoesOnAndReopensEachDeletedEmail()
+    {
+        DeleteDaveAndCarol();
+
+        App.Find("UndoButton").Patterns.Invoke.Pattern.Invoke();
+        App.Find("ReaderMessage_6");
+        WaitSelected("Row_1_6");
+        Assert.IsNull(App.TryFind("Row_1_7"), "The first Undo brought back Dave too.");
+        AppDriver.WaitUntil(() => App.TryFind("UndoToast")?.Properties.Name.ValueOrDefault == "Undone. Next: Moved to trash", AppDriver.DefaultTimeout,
+            () => "The toast does not offer the next undo.");
+
+        App.Find("UndoButton").Patterns.Invoke.Pattern.Invoke();
+        App.Find("ReaderMessage_7");
+        WaitSelected("Row_1_7");
+        App.WaitForGone("UndoToast");
+    }
+
+    /// <summary>
+    /// Issue 6: Z pressed twice at once undoes two deletes, also after the toast closed.
+    /// </summary>
+    [TestMethod]
+    public void ZTwiceUndoesTwoDeletes()
+    {
+        DeleteDaveAndCarol();
+        App.WaitForGone("UndoToast");
+
+        App.Press(VirtualKeyShort.KEY_Z);
+        App.Press(VirtualKeyShort.KEY_Z);
+
+        App.Find("Row_1_6");
+        App.Find("Row_1_7");
+        App.Find("ReaderMessage_7");
+        WaitSelected("Row_1_7");
+    }
+
+    // Opens Dave and deletes it with the key, which opens Carol, and deletes Carol the same way.
+    private void DeleteDaveAndCarol()
+    {
+        App.Find("Row_1_7").Patterns.SelectionItem.Pattern.Select();
+        App.Find("ReaderMessage_7");
+        App.Find("Row_1_7").Focus();
+        App.Press(VirtualKeyShort.DELETE);
+        App.WaitForGone("Row_1_7");
+        App.Find("ReaderMessage_6");
+        WaitSelected("Row_1_6");
+        App.Press(VirtualKeyShort.DELETE);
+        App.WaitForGone("Row_1_6");
+    }
+
+    private void WaitSelected(string rowId) =>
+        AppDriver.WaitUntil(() => App.TryFind(rowId)?.Patterns.SelectionItem.Pattern.IsSelected.Value == true, AppDriver.DefaultTimeout,
+            () => $"{rowId} is not selected.");
 
     // The thread rows of the list from top to bottom, without bundle rows.
     private List<string> ThreadRows() =>

@@ -24,6 +24,16 @@
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
+            <!-- Reply All Icon: Segoe Fluent Icons has Reply (E97A) and its mirror (EE35) as plain arrows, but Reply all only
+                 on an envelope. This is E97A with a second arrowhead, on the same 16 px box with the same 1 px line. -->
+            <DataTemplate x:Key="ReplyAllIconTemplate">
+                <PathIcon
+                    Width="16"
+                    Height="16"
+                    AutomationProperties.AccessibilityView="Raw"
+                    Data="F1 M4.396,1.896 A0.5,0.5 0 0 1 5.104,2.604 L1.207,6.5 L5.104,10.396 A0.5,0.5 0 0 1 4.396,11.104 L0.146,6.854 A0.5,0.5 0 0 1 0.146,6.146 Z M8.396,1.896 A0.5,0.5 0 0 1 9.104,2.604 L5.207,6.5 L9.104,10.396 A0.5,0.5 0 0 1 8.396,11.104 L4.146,6.854 A0.5,0.5 0 0 1 4.146,6.146 Z M4.5,6 L8,6 A7.5,7.5 0 0 1 15.5,13.5 A0.5,0.5 0 0 1 14.5,13.5 A6.5,6.5 0 0 0 8,7 L4.5,7 Z" />
+            </DataTemplate>
+
             <!-- A 32 px quiet icon button, as the header buttons of Messages: the top bar and the reply buttons -->
             <Style
                 x:Key="TopBarButtonStyle"

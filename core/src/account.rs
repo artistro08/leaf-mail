@@ -42,10 +42,15 @@ pub(crate) const UNDO_SLACK: Duration = Duration::from_secs(2);
 // ponytail: 24 h stands for "the session"; the app drops older tokens when it closes.
 pub(crate) const UNDO_SESSION: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// For each key that an action changed: the number of the last action and its time.
+type Touches = HashMap<Key, (u64, Instant)>;
+
 /// The undo data of one action in one account.
 pub(crate) struct Undo {
     /// Number of the action in the account. A later action that changes the same key makes this undo gone.
     seq: u64,
+    /// The notes of the earlier actions on the same keys. The undo puts them back, so those actions can be undone next.
+    earlier: Touches,
     snapshot: Snapshot,
     /// The outbox row of a held send. Its undo deletes the row with the waiting send.
     outbox: Option<i64>,
@@ -510,14 +515,16 @@ struct Shared {
     closed: AtomicBool,
     /// The last sync state for the `accounts` op: `status`, and `error` for a failed sync.
     status: Mutex<Value>,
-    /// For each row that an action changed: the number of the last action and its time.
-    touches: Mutex<HashMap<Key, (u64, Instant)>>,
+    /// The keys that the actions of the session changed.
+    touches: Mutex<Touches>,
     /// Number of the last action.
     seq: AtomicU64,
     /// The held sends whose `send_failed` event went out, by queue id. Each failed send gets one event.
     failed_sends: Mutex<HashSet<i64>>,
     /// Set when a send went to SMTP. The sync thread then syncs after `SEND_SETTLE`.
     delivered: AtomicBool,
+    /// Set by the first sync that got the mail after the start. Its new mail is mail that waited for the app.
+    caught_up: AtomicBool,
 }
 
 impl Shared {
@@ -721,17 +728,34 @@ impl Shared {
         UNDO_SESSION
     }
 
-    /// Notes that one action changed `keys`, and gives the number of the action.
-    fn touch(&self, keys: Vec<Key>) -> u64 {
+    /// Notes that one action changed `keys`. Gives the number of the action and the notes it replaced.
+    fn touch(&self, keys: Vec<Key>) -> (u64, Touches) {
         let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
         let keep = self.undo_keep();
         let mut touches = lock(&self.touches);
         touches.retain(|_, (_, at)| at.elapsed() < keep);
         let now = Instant::now();
+        let mut earlier = Touches::new();
         for key in keys {
-            touches.insert(key, (seq, now));
+            if let Some(note) = touches.insert(key.clone(), (seq, now)) {
+                earlier.insert(key, note);
+            }
         }
-        seq
+        (seq, earlier)
+    }
+
+    /// Takes back the note of an undone action. A key that a newer action changed keeps its newer note.
+    fn untouch(&self, keys: Vec<Key>, undo: &Undo) {
+        let mut touches = lock(&self.touches);
+        for key in keys {
+            if touches.get(&key).is_none_or(|&(seq, _)| seq != undo.seq) {
+                continue;
+            }
+            match undo.earlier.get(&key) {
+                Some(&note) => touches.insert(key, note),
+                None => touches.remove(&key),
+            };
+        }
     }
 
     fn status(&self, state: &str) {
@@ -1146,12 +1170,14 @@ fn guarded<R>(shared: &Shared, f: impl FnOnce() -> Result<R>) -> Option<R> {
 }
 
 /// One sync: waiting server changes, new mail, then snoozes that end. New mail that lands in the Smart Inbox
-/// gives one `new_mail` event with all its threads.
+/// gives one `new_mail` event with all its threads. The event of the first sync that works after the start has
+/// `launch` true.
 fn tick(shared: &Shared, store: &Store) {
     shared.status("syncing");
     let mut changed = false;
     let mut new_mail = Vec::new();
     let mut cleared = Vec::new();
+    let mut launch = false;
     let done = guarded(shared, || {
         store.unpark_sends(unix_now_ms())?;
         // A refused change does not stop the sync. Its error shows after the sync.
@@ -1160,6 +1186,8 @@ fn tick(shared: &Shared, store: &Store) {
             other => other,
         };
         let report = sync::run(&mut &*shared, store)?;
+        // A sync that fails, such as one before the Wi-Fi is up, leaves the waiting mail to the next one.
+        launch = !shared.caught_up.swap(true, Ordering::SeqCst);
         changed = report.changed;
         new_mail = with_code_text(store, store.new_mail(&report.new_mail, unix_now())?);
         cleared = report.cleared;
@@ -1171,7 +1199,7 @@ fn tick(shared: &Shared, store: &Store) {
     if changed {
         shared.changed();
     }
-    emit_new_mail(shared, &new_mail);
+    emit_new_mail(shared, &new_mail, launch);
     emit_mail_cleared(shared, cleared);
     match done {
         Some(Some(warning)) => {
@@ -1225,8 +1253,9 @@ fn with_code_text(store: &Store, new_mail: Vec<Summary>) -> Vec<(Summary, String
         .collect()
 }
 
-/// Sends one `new_mail` event with all the threads of `new_mail`. No threads send nothing.
-fn emit_new_mail(shared: &Shared, new_mail: &[(Summary, String, &'static str)]) {
+/// Sends one `new_mail` event with all the threads of `new_mail`. No threads send nothing. `launch` tells that the
+/// mail arrived before the app started, so it needs no notification.
+fn emit_new_mail(shared: &Shared, new_mail: &[(Summary, String, &'static str)], launch: bool) {
     if new_mail.is_empty() {
         return;
     }
@@ -1251,7 +1280,7 @@ fn emit_new_mail(shared: &Shared, new_mail: &[(Summary, String, &'static str)]) 
             })
         })
         .collect();
-    shared.emit(json!({"event": "new_mail", "threads": threads}));
+    shared.emit(json!({"event": "new_mail", "threads": threads, "launch": launch}));
 }
 
 /// Sends one `mail_cleared` event with `threads`: threads that have no unread mail in the inbox now, so their
@@ -1350,6 +1379,7 @@ impl Account {
                 seq: AtomicU64::new(0),
                 failed_sends: Mutex::new(HashSet::new()),
                 delivered: AtomicBool::new(false),
+                caught_up: AtomicBool::new(false),
             }),
             dir: dir.to_owned(),
             worker: Mutex::new(None),
@@ -1952,8 +1982,10 @@ impl Account {
 
     /// Notes the keys of a snapshot as changed by a new action, and gives its undo data.
     fn undo_data(&self, snapshot: Snapshot) -> Undo {
+        let (seq, earlier) = self.shared.touch(snapshot.keys());
         Undo {
-            seq: self.shared.touch(snapshot.keys()),
+            seq,
+            earlier,
             snapshot,
             outbox: None,
         }
@@ -2173,7 +2205,7 @@ impl Account {
             other => other?,
         }
         drop(store);
-        self.shared.touch(keys);
+        self.shared.untouch(keys, undo);
         self.shared.changed();
         Ok(())
     }
@@ -2393,6 +2425,7 @@ impl Account {
             return Ok((
                 Undo {
                     seq: 0,
+                    earlier: Touches::new(),
                     snapshot,
                     outbox: Some(outbox),
                 },
@@ -2420,6 +2453,7 @@ impl Account {
         Ok((
             Undo {
                 seq: 0,
+                earlier: Touches::new(),
                 snapshot,
                 outbox: Some(outbox),
             },
@@ -2860,10 +2894,11 @@ impl Account {
     }
 
     /// Writes demo mail as `seed_with` does, then sends the `new_mail` event that a sync sends for the
-    /// messages with the Gmail ids that `seed` gives.
+    /// messages with the Gmail ids that `seed` gives. `launch` true sends it as the first sync after the start.
     #[cfg(feature = "test-fixtures")]
     pub(crate) fn seed_new_mail(
         &self,
+        launch: bool,
         seed: impl FnOnce(&Store) -> Result<Vec<u64>>,
     ) -> Result<()> {
         let new_mail = {
@@ -2872,7 +2907,7 @@ impl Account {
             with_code_text(&store, store.new_mail(&msgids, unix_now())?)
         };
         self.shared.changed();
-        emit_new_mail(&self.shared, &new_mail);
+        emit_new_mail(&self.shared, &new_mail, launch);
         Ok(())
     }
 

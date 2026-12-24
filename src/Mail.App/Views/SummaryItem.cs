@@ -611,7 +611,12 @@ public sealed partial class BundleItem
     public bool IsNewsletters => !IsNotifications;
 
     /// <summary>Gets the glyph of the category.</summary>
-    public string Glyph => IsNotifications ? "\uEA8F" : "\uE8A1";
+    public string Glyph => GlyphFor(Section);
+
+    /// <summary>Gets the glyph of a bundle section, for its row and the title of its page.</summary>
+    /// <param name="section">The section: <c>notifications</c> or <c>newsletters</c>.</param>
+    /// <returns>The Segoe Fluent Icons glyph.</returns>
+    internal static string GlyphFor(string section) => section == "notifications" ? "\uEA8F" : "\uE8A1";
 
     /// <summary>Gets the text that a screen reader says for the row, such as <c>Notifications, 5</c>.</summary>
     public string Text => $"{Title}, {CountText}";
