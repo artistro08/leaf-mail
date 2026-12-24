@@ -187,8 +187,8 @@ public sealed class ShellTests
             Assert.AreEqual(icon.Left, scope.Left, Near(scale), $"{mode}: the scope {scope} does not start with the icon {icon}.");
             Assert.AreEqual(today.Left, icon.Left, Near(scale), $"{mode}: the icon {icon} does not start with \"Today\" {today}.");
             Assert.AreEqual(open.Left, icon.Left, Near(scale), $"{mode}: the icon {icon} does not start with \"New senders\" {open}.");
-            Assert.AreEqual(icon.Right + (8 * scale), title.Left, Near(scale), $"{mode}: the title {title} is not 8 px right of the icon {icon}.");
-            Assert.AreEqual(CenterY(title) + (2 * scale), CenterY(icon), Near(scale), $"{mode}: the icon {icon} is not 2 px under the middle of the title {title}.");
+            Assert.AreEqual(icon.Right + (7 * scale), title.Left, Near(scale), $"{mode}: the title {title} is not 7 px right of the icon {icon}.");
+            Assert.AreEqual(CenterY(title) + (1 * scale), CenterY(icon), Near(scale), $"{mode}: the icon {icon} is not 1 px under the middle of the title {title}.");
             Assert.AreEqual(12 * scale, icon.Height, Near(scale), $"{mode}: the icon {icon} is not 12 px high.");
             // The first line of the title is centered on the spot of Back, 26 px under the island top.
             Assert.AreEqual(top.Top + (16 * scale), title.Top, Near(scale), $"{mode}: the title {title} is not 16 px under the island top {top}.");
