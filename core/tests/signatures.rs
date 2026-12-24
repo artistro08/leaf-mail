@@ -430,23 +430,6 @@ fn failed_fetch_reports_error_once() {
 }
 
 #[test]
-fn signature_render_without_show_images_fetches_nothing() {
-    let h = connected(json!([
-        {"sendAsEmail": ME, "displayName": "Me", "isDefault": true,
-         "signature": "<p>Me</p><img src=\"https://127.0.0.1:1/img/sig.png\">"},
-    ]));
-
-    let doc = h.ok(
-        json!({"op": "render_open", "width": 400, "scale": 1.0, "show_images": false,
-                          "signature": {"account": 1, "send_as": ME}}),
-    );
-
-    assert_eq!(doc["has_remote_images"], true, "{doc}");
-    assert!(doc["height"].as_f64().unwrap() > 0.0, "{doc}");
-    assert!(h.fake.requests_to("/img/sig.png").is_empty());
-}
-
-#[test]
 fn draft_open_strips_exact_signature() {
     let h = Harness::new(json!({}));
     h.ok(json!({"op": "set_signature_text", "account": 1, "text": "Ann\n\n-- \nTeam"}));

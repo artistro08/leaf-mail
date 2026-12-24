@@ -101,7 +101,7 @@
         </Button>
         <!-- /Collapsed -->
 
-        <!-- Expanded: the header, the images notice, the paper and the attachments, 10 apart. Each part has its own top
+        <!-- Expanded: the header, the paper and the attachments, 10 apart. Each part has its own top
              margin, as the StackPanel spacing also puts space before a collapsed part. -->
         <StackPanel
             x:Name="Expanded"
@@ -174,40 +174,6 @@
                 </Grid>
             </local:MessageHeader>
             <!-- /Header -->
-
-            <!-- Remote Images -->
-            <Grid
-                x:Name="ImagesBar"
-                Margin="0,10,0,0"
-                Padding="12,6,6,6"
-                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                ColumnSpacing="12"
-                CornerRadius="8"
-                Visibility="Collapsed">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <FontIcon
-                    FontSize="14"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Glyph="&#xE91B;" />
-                <TextBlock
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    FontSize="13"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Images from the web are hidden to protect your privacy."
-                    TextWrapping="Wrap" />
-                <Button
-                    Grid.Column="2"
-                    AutomationProperties.AutomationId="ShowImagesButton"
-                    Click="OnShowImagesClick"
-                    Content="Show images" />
-            </Grid>
 
             <!-- Cut Notice: the mail was too long for the renderer, and its text was cut -->
             <TextBlock

@@ -556,8 +556,6 @@ pub enum Request {
         width: f32,
         /// Device pixels per DIP.
         scale: f32,
-        /// True to load remote images.
-        show_images: bool,
         /// True to show dark colors. Mail that is already dark keeps its colors.
         #[serde(default)]
         dark: bool,
@@ -810,9 +808,6 @@ pub struct PdfMessage {
     pub id: MessageId,
     /// The header lines as the app shows them, such as "From: Ann <ann@example.com>".
     pub header: Vec<String>,
-    /// True to show the remote images, as the reader shows them for this message.
-    #[serde(default)]
-    pub show_images: bool,
 }
 
 /// A signature to lay out with `render_open`.
@@ -1509,7 +1504,6 @@ impl Core {
                 signature,
                 width,
                 scale,
-                show_images,
                 dark,
                 show_quote,
                 direct_write,
@@ -1537,7 +1531,7 @@ impl Core {
                     .as_deref()
                     .is_some_and(|html| html.contains("://127.0.0.1"));
                 let test_images = cfg!(feature = "test-fixtures") && (own || local);
-                let show_images = show_images && (!self.env.offline || test_images);
+                let show_images = !self.env.offline || test_images;
                 // A signature has no history.
                 let subject = parsed.subject.to_lowercase();
                 let forward = ["fw:", "fwd:", "wg:"]
@@ -2428,7 +2422,7 @@ impl Core {
         Ok(messages
             .into_iter()
             .map(|m| {
-                let load_remote = m.show_images && !self.env.offline;
+                let load_remote = !self.env.offline;
                 let body = match one.required_body(m.id) {
                     Ok(raw) => prepare::to_html(&mime::parse(&raw), load_remote),
                     Err(e) => prepare::Prepared {
@@ -2482,7 +2476,6 @@ impl Core {
             "doc": id,
             "height": height,
             "width": content_width,
-            "has_remote_images": prepared.has_remote_images,
             "paper": doc_paper,
             "dark": doc_dark,
             "already_dark": already_dark,

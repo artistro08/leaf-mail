@@ -1402,7 +1402,7 @@ public sealed partial class ComposePane : UserControl
         }
 
         _signatureCard        = key;
-        var canvas            = new MailCanvas(_account, item.SendAs, showImages: true);
+        var canvas            = new MailCanvas(_account, item.SendAs);
         canvas.ColorsChanged += () => SignaturePaper.Background = new SolidColorBrush(canvas.Paper);
         canvas.Failed        += _ =>
         {

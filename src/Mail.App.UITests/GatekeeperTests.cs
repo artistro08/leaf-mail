@@ -483,22 +483,6 @@ public sealed class GatekeeperTests
     }
 
     /// <summary>
-    /// The preview of Sam's HTML mail with a remote image loads no images and has no Show images bar. The app recorded
-    /// each open of the mail document without images.
-    /// </summary>
-    [TestMethod]
-    public void PreviewShowsNoImages()
-    {
-        ClickCard();
-        WaitPreview();
-        WaitCanvas();
-        AppDriver.AssertHolds(() => App.TryFind("ShowImagesButton") is null, TimeSpan.FromSeconds(1), () => "The preview shows the Show images bar.");
-        string[] opens = RenderOpens();
-        Assert.IsTrue(opens.Length > 0, "The mail document never opened.");
-        CollectionAssert.AreEqual(opens.Select(_ => "11 no-images").ToArray(), opens, $"The preview loaded images: {string.Join(" | ", opens)}.");
-    }
-
-    /// <summary>
     /// The sender card has three plain buttons, "Accept", "Accept and open" and "Block", and no menus.
     /// </summary>
     [TestMethod]
@@ -960,13 +944,6 @@ public sealed class GatekeeperTests
         App.SetViewMode("List");
         App.WaitForGone("Main.ReaderColumn");
         App.Find("Row_1_6");
-    }
-
-    // The lines of render-open.txt: one for each open of a mail document, with its image choice.
-    private string[] RenderOpens()
-    {
-        string file = Path.Combine(App.DataDir, "render-open.txt");
-        return File.Exists(file) ? File.ReadAllLines(file) : [];
     }
 
     // Opens the menu of the strip with Accept all and Block all.

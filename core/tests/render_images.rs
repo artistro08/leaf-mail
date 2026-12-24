@@ -29,10 +29,8 @@ fn slow_image_with(attributes: &str) -> Harness {
 
 /// Opens the signature with images at 400 DIP and scale 1.
 fn open(h: &Harness) -> Value {
-    h.ok(
-        json!({"op": "render_open", "width": 400, "scale": 1.0, "show_images": true,
-                "signature": {"account": 1, "send_as": ME}}),
-    )
+    h.ok(json!({"op": "render_open", "width": 400, "scale": 1.0,
+                "signature": {"account": 1, "send_as": ME}}))
 }
 
 /// The `render_changed` events of document `doc`.
@@ -92,10 +90,8 @@ fn render_changed_after_close_is_ignored() {
     std::thread::sleep(Duration::from_secs(3));
     assert!(changes(&h, &doc["doc"]).is_empty());
 
-    let again = h.ok(
-        json!({"op": "render_open", "width": 400, "scale": 1.0, "show_images": false,
-                            "signature": {"account": 1, "send_as": ME}}),
-    );
+    let again = h.ok(json!({"op": "render_open", "width": 400, "scale": 1.0,
+                            "signature": {"account": 1, "send_as": ME}}));
     assert!(again["height"].as_u64().unwrap() > 0, "{again}");
 }
 

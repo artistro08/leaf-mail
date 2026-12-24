@@ -357,16 +357,17 @@ impl Photos {
     }
 
     /// Gets the BIMI logo of a domain. Only for a sender whose newest mail passed DMARC, as Gmail found, so a
-    /// forged sender does not get the logo of a brand. When the newest mail of the sender loads no remote images
-    /// (Spam, New Senders, blocked), there is no lookup: the DNS query and the logo fetch can tell the sender that
-    /// the mail was seen. A subdomain without a record falls back to the last two labels.
+    /// forged sender does not get the logo of a brand. When the newest mail of the sender is untrusted (Spam, New
+    /// Senders, blocked), there is no lookup: a row in a list looks up its logo, so the DNS query and the logo fetch
+    /// would tell the sender that the mail arrived before anyone opened it. A subdomain without a record falls back to
+    /// the last two labels.
     // ponytail: "last two labels" is wrong for domains such as example.co.uk. Use the public suffix list if
     // these logos are missed.
     fn bimi(&self, account: &Account, email: &str, domain: &str) -> Step<Found> {
         let passed = account
             .with_store(|store| {
                 Ok(store.sender_dmarc_pass(email)?
-                    && !store.sender_images_blocked(email, crate::sync::unix_now())?)
+                    && !store.sender_untrusted(email, crate::sync::unix_now())?)
             })
             .unwrap_or(false);
         if !passed {

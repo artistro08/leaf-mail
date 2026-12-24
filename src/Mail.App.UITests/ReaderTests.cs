@@ -896,22 +896,6 @@ public sealed class ReaderTests
     }
 
     /// <summary>
-    /// Mail in the inbox loads its remote images at once, so Show images does not show. Mail without remote images
-    /// never shows it.
-    /// </summary>
-    [TestMethod]
-    public void InboxMailLoadsImagesByDefault()
-    {
-        Open("Row_1_3");
-        WaitForCanvasHeight("MailCanvas_3", height => height > 0);
-        Assert.IsNull(App.TryFind("ShowImagesButton"), "Mail without remote images shows the button.");
-
-        OpenNewsletter();
-        WaitForCanvasHeight("MailCanvas_10", height => height > 100);
-        AppDriver.AssertHolds(() => App.TryFind("ShowImagesButton") is null, TimeSpan.FromMilliseconds(500), () => "Mail of a known sender in the inbox hides its images.");
-    }
-
-    /// <summary>
     /// A right-click outside the selection keeps it, and Copy is on.
     /// </summary>
     /// <returns>A task that completes when the test is done.</returns>

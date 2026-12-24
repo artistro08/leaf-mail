@@ -43,8 +43,7 @@ internal static class TestHooks
     /// Windows: <c>notifications.jsonl</c> takes one JSON line for each notification, <c>tray.txt</c> the state of the
     /// tray icon, <c>sync-now.txt</c> one line for each sync now that the user asked for, <c>copied-code.txt</c> the
     /// one-time code that a real run puts on the clipboard, <c>notifications-removed.jsonl</c> one JSON line (tag and
-    /// group) for each notification that a real run removes, <c>render-open.txt</c> one line (message ID and
-    /// <c>images</c> or <c>no-images</c>) for each mail document that opens, <c>notifications-supported.txt</c> whether
+    /// group) for each notification that a real run removes, <c>notifications-supported.txt</c> whether
     /// the Windows App SDK can show notifications in this process, <c>protocol.txt</c> the URL scheme and its command
     /// (<c>&lt;scheme&gt;|&lt;command&gt;</c>) that a real run registers, <c>activated.txt</c> one line (<c>google_sign_in</c>)
     /// each time a Google sign-in brings the window forward. Outside a test run it does nothing.

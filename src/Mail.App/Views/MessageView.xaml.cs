@@ -41,7 +41,6 @@ public sealed partial class MessageView : UserControl
     private MailCanvas? _canvas;
     private Button? _hideHistory;
     private bool _bodyShown;
-    private bool _imagesShown;
     private Point? _press;
     private readonly bool _preview;
 
@@ -57,14 +56,13 @@ public sealed partial class MessageView : UserControl
     /// <param name="expanded">True to show the body at once.</param>
     /// <param name="showError">Shows an error of the message in the reader.</param>
     /// <param name="preview">True in a Gatekeeper preview: the sender card names the sender, so the open message has no
-    /// From line, and remote images stay off with no Show images bar.</param>
+    /// From line.</param>
     internal MessageView(ThreadMessage message, bool expanded, Action<string> showError, bool preview = false)
     {
         InitializeComponent();
-        _message     = message;
-        _showError   = showError;
-        _preview     = preview;
-        _imagesShown = message.Images == "allow" && !preview;
+        _message   = message;
+        _showError = showError;
+        _preview   = preview;
 
         string sender   = message.FromName.Length > 0 ? message.FromName : message.FromAddress;
         string initials = SummaryItem.MakeInitials(sender);
@@ -305,8 +303,7 @@ public sealed partial class MessageView : UserControl
     internal bool IsExpanded => Expanded.Visibility == Visibility.Visible;
 
     /// <summary>
-    /// Gets the message for Save as PDF and Print: its ID, the From, To, Cc and Date lines of its header, and whether its
-    /// remote images show.
+    /// Gets the message for Save as PDF and Print: its ID, and the From, To, Cc and Date lines of its header.
     /// </summary>
     internal PdfMessage PdfPart
     {
@@ -325,7 +322,7 @@ public sealed partial class MessageView : UserControl
             }
 
             lines.Add("Date: " + DateTimeOffset.FromUnixTimeSeconds(_message.Date).LocalDateTime.ToString("f", CultureInfo.CurrentCulture));
-            return new PdfMessage(_message.Id, lines, _imagesShown);
+            return new PdfMessage(_message.Id, lines);
         }
     }
 
@@ -593,13 +590,12 @@ public sealed partial class MessageView : UserControl
 
         Paper.Visibility         = Visibility.Visible;
         AutomationProperties.SetAutomationId(MailLoading, "MailLoading_" + _message.Id.ToString(CultureInfo.InvariantCulture));
-        _canvas                  = new MailCanvas(_message.Account, _message.Id, _imagesShown) { QuoteShown = false };
+        _canvas                  = new MailCanvas(_message.Account, _message.Id) { QuoteShown = false };
         if (Original)
         {
             _canvas.ShowOriginal = true;
         }
 
-        _canvas.Opened          += doc => ImagesBar.Visibility = doc.HasRemoteImages && !_imagesShown && !_preview ? Visibility.Visible : Visibility.Collapsed;
         _canvas.Opened          += _ => ShowHistoryState();
         _canvas.Opened          += doc => CutNotice.Visibility = doc.Cut ? Visibility.Visible : Visibility.Collapsed;
         _canvas.LayoutChanged   += PlaceHideHistory;
@@ -832,13 +828,6 @@ public sealed partial class MessageView : UserControl
 
     [GeneratedRegex(@"https?://[^\s<>""]+", RegexOptions.IgnoreCase)]
     private static partial Regex WebLink();
-
-    private void OnShowImagesClick(object sender, RoutedEventArgs e)
-    {
-        _imagesShown         = true;
-        ImagesBar.Visibility = Visibility.Collapsed;
-        _canvas?.ShowImages();
-    }
 
     // A chip with the Windows file icon (the glyph when there is none), the name and the size. A click opens the file;
     // the right-click menu has Open and Save….
