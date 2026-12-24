@@ -129,6 +129,7 @@ public sealed partial class MainWindow : UserControl
     private bool _pageGone;
     private int _pageCall;
     private string _listTitle = "";
+    private string _listGlyph = "";
     private string _scopeText = "";
     private bool _xButtonHandled;
     private bool _settingsShown;
@@ -215,9 +216,10 @@ public sealed partial class MainWindow : UserControl
                 _pageNext = kept with { After = MailList.LoadStarts };
             }
         };
-        MailList.TitleChanged          += title =>
+        MailList.TitleChanged          += (title, glyph) =>
         {
             _listTitle = title;
+            _listGlyph = glyph;
             ShowTitle();
         };
         MailList.NewSendersRequested   += () => GoTo(NavItems.NewSenders);
@@ -2506,7 +2508,7 @@ public sealed partial class MainWindow : UserControl
         bool group = _nav.CanGoBack && (_nav.Current.Kind == NavKind.Bundle || _nav.Current.View == NavItems.NewSenders);
         string view = _nav.Current.View;
         AppLog.Page = $"{_nav.Current.Kind}:{(view.StartsWith(NavItems.LabelPrefix, StringComparison.Ordinal) ? "label" : view.StartsWith(NavItems.AccountPrefix, StringComparison.Ordinal) ? "account" : view)}";
-        MailList.SetTitle(_listTitle, _scopeText, group);
+        MailList.SetTitle(_listTitle, _listGlyph, _scopeText, group);
     }
 
     // An account item filters the mail and the labels. From Settings, the last mail view shows again.
@@ -2852,9 +2854,9 @@ public sealed partial class MainWindow : UserControl
 
             if (row.View != NavItems.Trash && !row.IsSpam && !row.IsNewSender)
             {
-                Thread("Reply", "Reply", "\uE8CA", "respond", "answer");
-                Thread("ReplyAll", "Reply all", "\uE8C2", "respond", "answer everyone");
-                Thread("Forward", "Forward", "\uE89C", "fwd", "send on");
+                Thread("Reply", "Reply", "\uE97A", "respond", "answer");
+                Thread("ReplyAll", "Reply all", "", "respond", "answer everyone");
+                Thread("Forward", "Forward", "\uEE35", "fwd", "send on");
             }
 
             if (row.CanTriage)

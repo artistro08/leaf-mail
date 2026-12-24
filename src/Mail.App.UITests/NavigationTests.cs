@@ -91,11 +91,11 @@ public sealed class NavigationTests
     {
         // Split view: a group page.
         WaitTitle("Smart Inbox");
-        int inbox = App.WaitForSteadyBounds("TopBar.Title").Left;
+        int inbox = App.WaitForSteadyBounds("TopBar.Icon").Left;
         OpenWithKey("Bundle_notifications");
         WaitTitle("Notifications");
         Rectangle split = Settled(WaitBackShown);
-        Rectangle splitTitle = TitleBounds();
+        int splitTitle = App.Find("TopBar.Icon").BoundingRectangle.Left;
         App.GoBack();
         WaitTitle("Smart Inbox");
 
@@ -105,9 +105,10 @@ public sealed class NavigationTests
         WaitTitle("Notifications");
         Rectangle group      = Settled(WaitBackShown);
         Rectangle groupTitle = TitleBounds();
+        int groupIcon        = App.Find("TopBar.Icon").BoundingRectangle.Left;
         App.GoBack();
         WaitTitle("Smart Inbox");
-        int listInbox = App.WaitForSteadyBounds("TopBar.Title").Left;
+        int listInbox = App.WaitForSteadyBounds("TopBar.Icon").Left;
         OpenWithKey("Row_1_6");
         App.Find("Page.Thread");
         Rectangle page    = Settled(() => App.Find("ReaderBack"));
@@ -128,10 +129,10 @@ public sealed class NavigationTests
             Assert.AreEqual(group.Height, other.Height, 1, $"Back has not one height: {all}.");
         }
 
-        // A title after Back starts 8 after it; a title without Back starts on the text edge of the list
+        // The icon of a title after Back starts 8 after it; the icon of a title without Back starts on the text edge of the list
         // (PageEdge.Avatar), 20 after the left of Back (PageEdge.BackLeft, the edge of the boxes).
-        string titles = $"Smart Inbox {inbox} / {listInbox}, split group {splitTitle.Left}, group {groupTitle.Left}, subject {subject.Left}, Back {group}";
-        foreach (int left in (int[])[splitTitle.Left, groupTitle.Left, subject.Left])
+        string titles = $"Smart Inbox {inbox} / {listInbox}, split group {splitTitle}, group {groupIcon}, subject {subject.Left}, Back {group}";
+        foreach (int left in (int[])[splitTitle, groupIcon, subject.Left])
         {
             Assert.AreEqual(group.Right + (8 * scale), left, 1.5 * scale, $"The titles after Back do not start 8 after it: {titles}.");
         }
@@ -201,8 +202,7 @@ public sealed class NavigationTests
             App.ResizeWindow((int)(1280 * scale), (int)(820 * scale));
             WaitTitle("Smart Inbox");
             App.WaitForSteadyBounds("TopBar.Title");
-            Rectangle inbox = AppDriver.DpiAware(TitleBounds);
-            int edge        = inbox.Left;
+            int edge = AppDriver.DpiAware(() => App.Find("TopBar.Icon").BoundingRectangle.Left);
 
             foreach ((string page, bool list, Action open) in (ValueTuple<string, bool, Action>[])[
                 ("split Notifications", false, () => { OpenWithKey("Bundle_notifications"); WaitTitle("Notifications"); }),
@@ -284,7 +284,7 @@ public sealed class NavigationTests
 
             AutomationElement back = WaitBackShown();
             Rectangle box = AppDriver.WaitForSteadyBounds(back);
-            Assert.AreEqual(box.Right + (8 * Scale()), TitleBounds().Left, Scale() + 0.5, $"The title {TitleBounds()} is not 8 px after Back {box}.");
+            Assert.AreEqual(box.Right + (8 * Scale()), App.Find("TopBar.Icon").BoundingRectangle.Left, Scale() + 0.5, $"The icon of {TitleBounds()} is not 8 px after Back {box}.");
             if (bundle)
             {
                 // A click on the empty end of the list takes the focus off the rows, so the screenshot has no focus ring.

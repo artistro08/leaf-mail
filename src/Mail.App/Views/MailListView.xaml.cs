@@ -204,9 +204,9 @@ public sealed partial class MailListView : UserControl
     internal event Action? NewSendersRequested;
 
     /// <summary>
-    /// Occurs after each load with the title of the view, or <c>Search</c> during a search.
+    /// Occurs after each load with the title of the view, or <c>Search</c> during a search, and its glyph.
     /// </summary>
-    internal event Action<string>? TitleChanged;
+    internal event Action<string, string>? TitleChanged;
 
     /// <summary>
     /// Occurs when the user presses Back left of the title of a group page.
@@ -1119,10 +1119,12 @@ public sealed partial class MailListView : UserControl
     private void ShowHeader(string view, string query, string? section, bool empty)
     {
         NavItem item = NavItems.For(view);
-        TitleChanged?.Invoke(query.Length > 0 ? "Search" : section is not null ? ListGroup.LabelFor(section) : item.Title);
+        string glyph = query.Length > 0 ? "\uE721" : item.Glyph;
+        TitleChanged?.Invoke(query.Length > 0 ? "Search" : section is not null ? ListGroup.LabelFor(section) : item.Title,
+            query.Length == 0 && section is not null ? BundleItem.GlyphFor(section) : glyph);
 
         EmptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-        EmptyGlyph.Glyph      = query.Length > 0 ? "\uE721" : item.Glyph;
+        EmptyGlyph.Glyph      = glyph;
         EmptyTitle.Text       = query.Length > 0 ? "No results" : item.EmptyTitle;
         EmptyText.Text        = query.Length > 0 ? $"Nothing matches \u201C{query}\u201D." : item.EmptyText;
     }
@@ -2184,22 +2186,24 @@ public sealed partial class MailListView : UserControl
     }
 
     /// <summary>
-    /// Shows the name of the page over the list: the title, the scope under it, and Back left of the title on a group
-    /// page (a bundle page or New Senders).
+    /// Shows the name of the page over the list: the icon, the title, the scope under it, and Back left of them on a
+    /// group page (a bundle page or New Senders).
     /// </summary>
     /// <param name="title">The title, such as "Smart Inbox", "Notifications" or "Search".</param>
+    /// <param name="glyph">The Segoe Fluent Icons glyph of the page.</param>
     /// <param name="scope">The scope, such as "All accounts" or an address.</param>
-    /// <param name="showBack">True to show Back left of the title.</param>
-    internal void SetTitle(string title, string scope, bool showBack)
+    /// <param name="showBack">True to show Back left of the icon.</param>
+    internal void SetTitle(string title, string glyph, string scope, bool showBack)
     {
+        TitleGlyph.Glyph          = glyph;
         TitleText.Text            = title;
         SubtitleText.Text         = scope;
         ListBackButton.Visibility = showBack ? Visibility.Visible : Visibility.Collapsed;
         ShowHeaderMargin();
     }
 
-    // The title starts on the avatar edge, or after Back on a group page, centered on Back. Its StackPanel adds 4
-    // to the top.
+    // The icon starts on the avatar edge, or after Back on a group page. The first line of the title is centered on Back. Its
+    // StackPanel adds 4 to the top.
     private void ShowHeaderMargin()
     {
         bool back         = ListBackButton.Visibility == Visibility.Visible;
