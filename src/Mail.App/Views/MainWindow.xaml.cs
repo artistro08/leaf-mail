@@ -2258,11 +2258,11 @@ public sealed partial class MainWindow : UserControl
 #endif
 
     // A UI entry point is async void. See LoadSettings.
-    internal static async void AddDemoMail(uint count = 1, bool code = false, TimeSpan age = default, bool newSenders = false, string? kind = null)
+    internal static async void AddDemoMail(uint count = 1, bool code = false, TimeSpan age = default, bool newSenders = false, string? kind = null, bool launch = false)
     {
         try
         {
-            await CoreClient.CallAsync(new DebugNewMailRequest((TestHooks.Clock - age)?.ToUnixTimeSeconds(), count, code, newSenders, kind));
+            await CoreClient.CallAsync(new DebugNewMailRequest((TestHooks.Clock - age)?.ToUnixTimeSeconds(), count, code, newSenders, kind, launch));
         }
         catch (CoreException ex)
         {

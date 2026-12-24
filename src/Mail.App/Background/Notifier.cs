@@ -168,7 +168,8 @@ internal sealed class Notifier : IDisposable
             CopyCode(code);
         }
 
-        if (!Enabled || _window.IsShowingSmart(account))
+        // Mail that arrived while Leaf Mail was closed waits in the list. Only mail that arrives now notifies.
+        if (!Enabled || coreEvent.Launch || _window.IsShowingSmart(account))
         {
             return;
         }

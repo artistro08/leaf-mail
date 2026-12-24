@@ -687,6 +687,9 @@ pub enum Request {
         /// tests.
         #[serde(default)]
         kind: Option<String>,
+        /// True to send the event as the first sync after the start does.
+        #[serde(default)]
+        launch: bool,
     },
     /// Marks a thread read as a sync does after the user read it in another client, and sends the
     /// `mail_cleared` event of that sync.
@@ -1662,6 +1665,7 @@ impl Core {
                 code,
                 new_senders,
                 kind,
+                launch,
             } => {
                 use crate::fixtures;
                 let now = now.unwrap_or_else(crate::sync::unix_now);
@@ -1669,14 +1673,16 @@ impl Core {
                     .find(fixtures::ACCOUNT)
                     .ok_or_else(|| Error::Invalid("Seed the demo mailbox first.".into()))?;
                 match count.unwrap_or(1) {
-                    _ if kind.is_some() => first.seed_new_mail(|store| {
+                    _ if kind.is_some() => first.seed_new_mail(launch, |store| {
                         fixtures::kind_mail(store, now, kind.as_deref().unwrap_or_default())
                     })?,
-                    _ if code => first.seed_new_mail(|store| fixtures::code_mail(store, now))?,
-                    1 if !new_senders => first.seed_new_mail(|store| {
+                    _ if code => {
+                        first.seed_new_mail(launch, |store| fixtures::code_mail(store, now))?
+                    }
+                    1 if !new_senders => first.seed_new_mail(launch, |store| {
                         fixtures::carol_replies(store, now).map(|()| vec![fixtures::CAROL_REPLY])
                     })?,
-                    count => first.seed_new_mail(|store| {
+                    count => first.seed_new_mail(launch, |store| {
                         fixtures::new_threads(store, count, now, !new_senders)
                     })?,
                 }
